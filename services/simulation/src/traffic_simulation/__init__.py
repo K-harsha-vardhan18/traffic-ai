@@ -1,1 +1,1 @@
-"""Simulation module boundary; implementation pending."""
+"""Three-intersection SUMO simulation with injectable lifecycle orchestration."""
