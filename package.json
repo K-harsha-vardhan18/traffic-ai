@@ -1,0 +1,21 @@
+{
+  "name": "traffic-ai",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/frontend"
+  ],
+  "scripts": {
+    "dev:frontend": "npm run dev --workspace @traffic-ai/frontend",
+    "build:frontend": "npm run build --workspace @traffic-ai/frontend",
+    "check:frontend": "npm run typecheck --workspace @traffic-ai/frontend",
+    "test:contracts": "node --test tests/contracts.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  }
+}

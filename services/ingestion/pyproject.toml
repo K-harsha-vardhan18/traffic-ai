@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "traffic-ingestion"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["psycopg[binary]>=3.2,<4", "jsonschema[format]>=4.23,<5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

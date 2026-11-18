@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "observation_id": "00000000-0000-4000-8000-000000000002",
+  "intersection_id": "J1",
+  "lane_id": "J1_in_0",
+  "simulation_time_s": 10,
+  "interval_s": 1,
+  "vehicle_count": 3,
+  "queue_length_vehicles": 2,
+  "mean_speed_mps": 2.5
+}

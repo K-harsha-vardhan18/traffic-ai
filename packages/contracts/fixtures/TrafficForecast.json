@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "forecast_id": "00000000-0000-4000-8000-000000000003",
+  "intersection_id": "J1",
+  "lane_id": "J1_in_0",
+  "issued_at_simulation_time_s": 10,
+  "horizon_s": 60,
+  "predicted_queue_length_vehicles": 4.2,
+  "model_version": "fixture-only"
+}

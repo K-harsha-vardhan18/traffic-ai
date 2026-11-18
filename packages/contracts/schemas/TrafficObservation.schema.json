@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:TrafficObservation:1.0.0",
+  "title": "TrafficObservation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "observation_id",
+    "intersection_id",
+    "lane_id",
+    "simulation_time_s",
+    "interval_s",
+    "vehicle_count",
+    "queue_length_vehicles",
+    "mean_speed_mps"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "observation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "intersection_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "lane_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "simulation_time_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "interval_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "vehicle_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "queue_length_vehicles": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mean_speed_mps": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}
