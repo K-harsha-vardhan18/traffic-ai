@@ -134,6 +134,17 @@ running. Both processes then exited 0, with 7,200 rows and status `completed`. A
 test asserts rows are in PostgreSQL before the simulation ends. A stalled run is marked failed.
 109 Python tests and 5 Node contract tests pass. Still open: step 8 (Compose, CI) and a pinned SUMO version.
 
+## Follow-up — containers, pinning and CI (branch `feature/containers-ci`)
+
+**Step 8 is now Done.** From an empty project, `docker compose up -d --build --wait` starts
+PostgreSQL, applies migrations and serves a healthy API. The `simulate` profile runs SUMO
+1.28.0 in the container and ingests it live: medium/seed 42 gives 647/355/75.2676 s, identical
+to the Windows host, with 7,200 rows and status `completed` in PostgreSQL. The `test` profile
+passes 109 Python tests with no skips. Found and fixed along the way: the SUMO wheel needed six
+system libraries, and the first build check missed that because of a pipe. The build now fails
+if SUMO cannot run. The CI workflow mirrors these commands but has not run on GitHub (no remote).
+**All Phase 1-2 steps (1-8) are Done.**
+
 ## Suggested order before Phase 3
 1. Review and commit the ingestion worktree, then merge the branches so one checkout has steps 1-7.
 2. Fix the quick gaps: query truncation and a "last N seconds" query (step 7);

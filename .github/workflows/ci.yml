@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE: docker compose --env-file .env -f infrastructure/compose.yaml
+
+jobs:
+  python:
+    name: Python tests + stack smoke test (Docker, SUMO 1.28.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Explicit bash => "bash -eo pipefail", so `pytest | tee` still fails the step.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      - name: Build images
+        run: $COMPOSE --profile sim --profile test build
+
+      - name: Full Python test suite (real SUMO and PostgreSQL)
+        run: |
+          $COMPOSE --profile test run --rm test \
+            python -m pytest -p no:cacheprovider -ra \
+              tests services/simulation/tests services/ingestion/tests 2>&1 | tee pytest.log
+          # Skips would mean SUMO or the database were missing; CI must not hide that.
+          if grep -E "^SKIPPED" pytest.log; then echo "Unexpected skipped tests"; exit 1; fi
+
+      - name: Start the stack (PostgreSQL, migrations, API)
+        run: $COMPOSE up -d --wait
+
+      - name: API health
+        run: curl --fail --silent --show-error http://127.0.0.1:8000/healthz
+
+      - name: One short simulation, ingested live
+        run: |
+          SCENARIO=low RUN_NAME=ci-smoke $COMPOSE --profile sim run --rm simulate --duration 60
+          $COMPOSE exec -T postgres psql -U traffic -d traffic -Atc \
+            "SELECT status, count(o.*) FROM simulation_runs r JOIN traffic_observations o USING (run_id) GROUP BY status" \
+            | tee counts.txt
+          grep -qx "completed|720" counts.txt
+
+      - name: Logs on failure
+        if: failure()
+        run: $COMPOSE logs --no-color
+
+      - name: Tear down
+        if: always()
+        run: $COMPOSE --profile sim --profile test down -v
+
+  node:
+    name: Contract tests + frontend build (Node)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.15.1
+          cache: npm
+      - run: npm ci
+      - run: npm run test:contracts
+      - run: npm run check:frontend
+      - run: npm run build:frontend

@@ -1,3 +1,20 @@
+# Local stack. From the repository root:
+#   docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wait
+# starts PostgreSQL, applies migrations, and serves the API on 127.0.0.1:${API_PORT:-8000}.
+# On demand (profiles):
+#   ... --profile sim run --rm simulate                # one SUMO run, ingested live
+#   ... --profile test run --rm test                   # full Python test suite
+# The project name keeps containers/volumes separate from other Compose projects.
+name: traffic-ai
+
+x-database-url: &database-url
+  DATABASE_URL: postgresql://${POSTGRES_USER:-traffic}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-traffic}
+
+x-worker-build: &worker-build
+  context: ..
+  dockerfile: infrastructure/Dockerfile
+  target: worker
+
 services:
   postgres:
     image: postgres:17
@@ -6,7 +23,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-traffic}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -14,5 +31,57 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  migrate:
+    build: *worker-build
+    image: traffic-ai/worker:local
+    command: ["python", "-m", "database.migrate"]
+    environment: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile
+      target: api
+    image: traffic-ai/api:local
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    environment: *database-url
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  simulate:
+    profiles: ["sim"]
+    build: *worker-build
+    image: traffic-ai/worker:local
+    environment:
+      <<: *database-url
+      SCENARIO: ${SCENARIO:-medium}
+      RUN_NAME: ${RUN_NAME:-}
+    volumes:
+      - runs:/runs
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  test:
+    profiles: ["test"]
+    build:
+      context: ..
+      dockerfile: infrastructure/Dockerfile
+      target: test
+    image: traffic-ai/test:local
+    environment:
+      TEST_DATABASE_URL: postgresql://${POSTGRES_USER:-traffic}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-traffic}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  runs:
