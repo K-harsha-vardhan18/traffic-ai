@@ -3,8 +3,10 @@
 Owner: Ingestion. Install independently with
 `python -m pip install -e services/ingestion` from the repository root.
 
-This module validates and persists canonical v1.0.0 `TrafficObservation`
-payloads in PostgreSQL. Shared schemas in `packages/contracts` are loaded at
+This module validates and persists canonical `TrafficObservation` (1.0.0) and
+`SimulationRun` (1.1.0) payloads in PostgreSQL. `SimulationRun` 1.0.0 input is still
+accepted and relabelled 1.1.0; a 1.0.0 payload with status `paused` is rejected
+(decision 0005). Shared schemas in `packages/contracts` are loaded at
 runtime and are never copied or modified.
 
 ## Local setup
@@ -115,7 +117,8 @@ What it does:
    (`completed`/`failed`/`cancelled`), and stores metadata + summary in the sidecar table.
 
 If nothing new arrives for `--idle-timeout` seconds (default 120), for example because the
-simulation was killed, the run is marked `failed` and rows already stored are kept. If the run
+simulation was killed, the run is marked `failed` and rows already stored are kept. A run
+whose stored status is `paused` is never treated as idle, however long the pause. If the run
 ends before SUMO starts, nothing is registered. Following a run again is safe: stored rows
 count as duplicates. Exit codes: 0 completed, 130 cancelled, 1 failed or error. Progress goes to
 stderr (`--quiet` to silence), and the final counts go to stdout as JSON.
@@ -176,6 +179,6 @@ Remove-Item -Recurse -Force $base
 ## Contract boundary
 
 `TrafficObservation` and `SimulationRun` query results contain only the fields
-defined by the v1.0.0 schemas. `ingested_at`, `created_at`, and the
+defined by their current schemas (rows stored as `SimulationRun` 1.0.0 are returned as 1.1.0). `ingested_at`, `created_at`, and the
 `simulation_run_metadata` sidecar are internal and are not returned as contract
 payloads.

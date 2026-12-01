@@ -42,6 +42,7 @@ def test_migrations_are_recorded_and_idempotent(db):
     assert versions == [
         "0001_ingestion_schema",
         "0002_network_forecast_decision_tables",
+        "0003_run_paused_status",
     ]
     assert apply_migrations(db) == []
 
@@ -72,6 +73,50 @@ def test_run_status_transitions(db, registered_run):
     with pytest.raises(InvalidRunStatusTransition):
         update_run_status(db, registered_run["run_id"], "running")
     db.rollback()
+
+
+def test_pause_resume_transitions(db, registered_run):
+    run_id = registered_run["run_id"]
+    for status in ("running", "paused", "running", "paused"):
+        assert update_run_status(db, run_id, status)["status"] == status
+    # A paused run must resume before it can complete.
+    with pytest.raises(InvalidRunStatusTransition):
+        update_run_status(db, run_id, "completed")
+    assert update_run_status(db, run_id, "cancelled")["status"] == "cancelled"
+    with pytest.raises(InvalidRunStatusTransition):
+        update_run_status(db, run_id, "running")
+
+
+def test_created_run_cannot_be_paused(db, registered_run):
+    with pytest.raises(InvalidRunStatusTransition):
+        update_run_status(db, registered_run["run_id"], "paused")
+
+
+def test_legacy_1_0_0_row_is_served_as_1_1_0_and_can_pause(db, run_payload):
+    """Migration 0003 on data written before decision 0005."""
+    db.execute(
+        "INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
+        " VALUES (%s, '1.0.0', %s, %s, %s, %s, 'running')",
+        (run_payload["run_id"], run_payload["scenario_id"], run_payload["seed"],
+         run_payload["duration_s"], run_payload["step_length_s"]),
+    )
+    assert get_run(db, run_payload["run_id"]) == run_payload | {"status": "running"}
+    # Re-registering the same run with a 1.0.0 or 1.1.0 payload is not a conflict.
+    assert register_run(db, run_payload | {"schema_version": "1.0.0"}).created is False
+    assert register_run(db, run_payload).created is False
+    update_run_status(db, run_payload["run_id"], "paused")
+    stored = db.execute("SELECT schema_version, status FROM simulation_runs WHERE run_id = %s",
+                        (run_payload["run_id"],)).fetchone()
+    assert (stored["schema_version"], stored["status"]) == ("1.1.0", "paused")
+
+
+def test_database_rejects_paused_1_0_0_row(db, run_payload):
+    with pytest.raises(psycopg.errors.CheckViolation, match="status_matches_version"):
+        db.execute(
+            "INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
+            " VALUES (%s, '1.0.0', 'x', 1, 10, 1, 'paused')",
+            (run_payload["run_id"],),
+        )
 
 
 def test_unknown_run_status_update_fails(db):

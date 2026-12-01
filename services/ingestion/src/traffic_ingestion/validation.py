@@ -8,7 +8,7 @@ import math
 from typing import Any
 from uuid import UUID
 
-from .contracts import OBSERVATION_SCHEMA, RUN_SCHEMA, validate_contract
+from .contracts import OBSERVATION_SCHEMA, RUN_SCHEMA, RUN_SCHEMA_VERSION, validate_contract
 from .errors import (
     BatchValidationError,
     ContractValidationError,
@@ -39,8 +39,10 @@ RUN_FIELDS = (
 )
 
 RUN_STATUSES = frozenset(
-    {"created", "running", "completed", "failed", "cancelled"}
+    {"created", "running", "paused", "completed", "failed", "cancelled"}
 )
+# SimulationRun 1.0.0 had no "paused"; such payloads are upcast to 1.1.0.
+LEGACY_RUN_STATUSES = {"1.0.0": RUN_STATUSES - {"paused"}}
 MAX_POSTGRES_BIGINT = 2**63 - 1
 MAX_POSTGRES_INTEGER = 2**31 - 1
 
@@ -136,10 +138,23 @@ def validate_run(
     payload: Mapping[str, Any],
     explicit_schema_dir: str | None = None,
 ) -> dict[str, Any]:
-    """Validate and normalize one SimulationRun v1.0.0 payload."""
+    """Validate and normalize one SimulationRun payload to the current version.
+
+    A 1.0.0 payload is checked against the 1.0.0 status set, then relabelled
+    (decision 0005). The result always carries the current schema_version.
+    """
     if not isinstance(payload, Mapping):
         raise ContractValidationError("SimulationRun payload must be an object")
     data = dict(payload)
+    version, status = data.get("schema_version"), data.get("status")
+    legacy = LEGACY_RUN_STATUSES.get(version) if isinstance(version, str) else None
+    if legacy is not None:
+        if isinstance(status, str) and status in RUN_STATUSES - legacy:
+            raise ContractValidationError(
+                f"SimulationRun {data['schema_version']} has no status {data['status']!r}; "
+                f"use schema_version {RUN_SCHEMA_VERSION}"
+            )
+        data["schema_version"] = RUN_SCHEMA_VERSION
     validate_contract(RUN_SCHEMA, data, explicit_schema_dir)
 
     data["run_id"] = _canonical_uuid(data["run_id"], "run_id")

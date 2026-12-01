@@ -11,7 +11,7 @@ import pytest
 
 from traffic_ingestion.errors import IngestionError, JsonlError
 from traffic_ingestion.follow import JsonlTail, follow_run
-from traffic_ingestion.repository import get_run, get_run_metadata, query_observations
+from traffic_ingestion.repository import get_run, get_run_metadata, query_observations, update_run_status
 
 RUN = "00000000-0000-4000-8000-0000000000aa"
 
@@ -139,6 +139,45 @@ def test_stalled_run_is_marked_failed(db, tmp_path, make_observation):
                    sleep=fake_sleep, clock=lambda: now[0])
     assert get_run(db, RUN)["status"] == "failed"
     assert len(query_observations(db, RUN)) == 2       # rows before the stall are kept
+
+
+def test_paused_run_is_not_marked_failed(db, tmp_path, make_observation):
+    """A pause longer than the idle timeout is not a stall (decision 0005)."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_json(run_dir / "metadata.json", metadata())
+    observations = run_dir / "observations.jsonl"
+    observations.write_text("".join(json.dumps(r) + "\n" for r in rows_for(make_observation, 1)),
+                            encoding="utf-8")
+    now = [0.0]
+
+    def fake_sleep(seconds):
+        # Plays the API: pause at t=5, resume at t=100 (idle timeout is 30 s).
+        now[0] += seconds
+        if now[0] == 5:
+            update_run_status(db, RUN, "paused")
+            db.commit()
+        elif now[0] == 100:
+            update_run_status(db, RUN, "running")
+            db.commit()
+            with observations.open("a", encoding="utf-8") as handle:
+                handle.write("".join(json.dumps(r) + "\n" for r in rows_for(make_observation, 2)))
+            write_json(run_dir / "summary.json", {"run_id": RUN, "status": "completed", "error": None})
+
+    progress = follow_run(db, run_dir, poll_interval_s=5, idle_timeout_s=30,
+                          sleep=fake_sleep, clock=lambda: now[0])
+    assert (progress.status, progress.inserted) == ("completed", 4)
+    assert get_run(db, RUN)["status"] == "completed"
+
+
+def test_follower_registers_current_run_version(db, tmp_path, make_observation):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_json(run_dir / "metadata.json", metadata())
+    write_json(run_dir / "summary.json", {"run_id": RUN, "status": "completed", "error": None})
+    follow_run(db, run_dir, poll_interval_s=0.01)
+    stored = db.execute("SELECT schema_version FROM simulation_runs WHERE run_id = %s", (RUN,)).fetchone()
+    assert stored["schema_version"] == "1.1.0"
 
 
 def test_run_that_never_started(db, tmp_path):

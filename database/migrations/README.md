@@ -47,6 +47,12 @@ The runner is idempotent: already recorded migrations are skipped.
 No code writes to the 0002 tables yet; forecasting, optimization and the network
 generator will populate them in later plan steps.
 
+`0003_run_paused_status.sql` (decision 0005, `SimulationRun` 1.1.0):
+
+- `simulation_runs.status` also allows `paused`; `schema_version` allows `1.0.0` and `1.1.0`.
+- A row labelled `1.0.0` can never be `paused`. Existing rows keep `1.0.0` until their
+  status next changes; every status update writes `1.1.0`.
+
 `schema_migrations` is created by the runner, not by a numbered migration.
 
 ## PostgreSQL for integration tests
@@ -59,7 +65,7 @@ Docker Compose alternative from the repository root:
 ```powershell
 Copy-Item .env.example .env
 docker compose --env-file .env -f infrastructure/compose.yaml up -d postgres
-$env:TEST_DATABASE_URL = "postgresql://traffic:traffic_local_only@127.0.0.1:5432/traffic"
+$env:TEST_DATABASE_URL = "postgresql://traffic:traffic_local_only@127.0.0.1:5433/traffic"
 .\.venv\Scripts\python.exe -m pytest services/ingestion/tests -q
 ```
 

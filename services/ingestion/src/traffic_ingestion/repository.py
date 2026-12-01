@@ -22,6 +22,7 @@ from .errors import (
     RunConflictError,
     UnknownRunError,
 )
+from .contracts import RUN_SCHEMA_VERSION
 from .jsonl import read_jsonl
 from .validation import (
     OBSERVATION_FIELDS,
@@ -41,7 +42,9 @@ RUN_IMMUTABLE_FIELDS = (
 )
 ALLOWED_STATUS_TRANSITIONS = {
     "created": frozenset({"running", "failed", "cancelled"}),
-    "running": frozenset({"completed", "failed", "cancelled"}),
+    "running": frozenset({"paused", "completed", "failed", "cancelled"}),
+    # A paused run cannot complete without resuming first (decision 0005).
+    "paused": frozenset({"running", "failed", "cancelled"}),
     "completed": frozenset(),
     "failed": frozenset(),
     "cancelled": frozenset(),
@@ -113,8 +116,10 @@ def _uuid_text(value: Any) -> str:
 
 
 def _run_payload(row: Mapping[str, Any]) -> dict[str, Any]:
+    # Rows stored as 1.0.0 are served as the current version; this is lossless
+    # because 1.0.0 statuses are a subset (decision 0005).
     return {
-        "schema_version": row["schema_version"],
+        "schema_version": RUN_SCHEMA_VERSION,
         "run_id": _uuid_text(row["run_id"]),
         "scenario_id": row["scenario_id"],
         "seed": row["seed"],
@@ -307,10 +312,11 @@ def update_run_status(
         cursor.execute(
             """
             UPDATE simulation_runs
-            SET status = %s, updated_at = now()
+            SET status = %s, schema_version = %s, updated_at = now()
             WHERE run_id = %s
             """,
-            (status, run_id),
+            # Every write is a current-version write, so a legacy row can be paused.
+            (status, RUN_SCHEMA_VERSION, run_id),
         )
     result = get_run(conn, run_id)
     if result is None:

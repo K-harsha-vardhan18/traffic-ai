@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 import psycopg
 
+from .contracts import RUN_SCHEMA_VERSION
 from .errors import IngestionError, JsonlError
 from .repository import (
     get_run,
@@ -112,11 +113,18 @@ def _wait_for_metadata(run_dir: Path, timeout_s: float, poll_s: float, sleep, cl
         sleep(poll_s)
 
 
+def _is_paused(conn: psycopg.Connection, run_id: str) -> bool:
+    """Read the stored status, ending the read transaction so later reads see updates."""
+    run = get_run(conn, run_id)
+    conn.commit()
+    return run is not None and run["status"] == "paused"
+
+
 def _run_payload(metadata: dict[str, Any]) -> dict[str, Any]:
     try:
         config = metadata["config"]
         return {
-            "schema_version": "1.0.0",
+            "schema_version": RUN_SCHEMA_VERSION,
             "run_id": metadata["run_id"],
             "scenario_id": config["scenario_id"],
             "seed": config["seed"],
@@ -190,6 +198,9 @@ def follow_run(
             last_activity = clock()
         if summary is not None:
             break
+        if not rows and clock() - last_activity > idle_timeout_s and _is_paused(conn, run_id):
+            # A paused run writes nothing by design; it is not idle (decision 0005).
+            last_activity = clock()
         if not rows and clock() - last_activity > idle_timeout_s:
             update_run_status(conn, run_id, "failed")
             store_run_metadata(conn, run_id, str(run_dir), {

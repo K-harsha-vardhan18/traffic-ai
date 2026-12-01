@@ -2,6 +2,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import time
 import subprocess
 import unittest
 from unittest.mock import Mock
@@ -228,6 +229,47 @@ class IntegrationTests(unittest.TestCase):
                 self.assertIsInstance(runner.summary()["colliding_vehicles"], int)
                 runs.append(rows)
         self.assertEqual(*runs)
+
+    def test_pause_resume_does_not_change_results(self):
+        """Decision 0005: pausing freezes simulation time, so results are identical."""
+        try:
+            binary("sumo")
+            binary("netconvert")
+        except FileNotFoundError as exc:
+            self.skipTest(str(exc))
+        if not HAS_SCHEMA or importlib.util.find_spec("traci") is None:
+            self.skipTest("Install simulation dependencies")
+        config = load_scenario("medium", seed=42)
+
+        def run(pause_at=()):
+            with tempfile.TemporaryDirectory() as directory:
+                rows, pauses = [], []
+                runner = Runner(config, TraCIBackend(directory), validator(), rows.append, run_id=RUN)
+                try:
+                    runner.start()
+                    while runner.state in {"running", "paused"}:
+                        if runner.state == "running" and runner.steps in pause_at:
+                            runner.pause()
+                            pauses.append(runner.steps)
+                            for _ in range(3):      # steps requested while paused do nothing
+                                self.assertIsNone(runner.step())
+                            time.sleep(0.2)         # wall-clock time passes; SUMO time does not
+                            runner.resume()
+                        runner.step()
+                finally:
+                    runner.stop()
+                self.assertEqual(runner.state, "completed")
+                self.assertEqual(sorted(pauses), sorted(pause_at))
+                return rows, runner.summary()
+
+        straight_rows, straight = run()
+        steps = round(config.duration / config.step_length)
+        # Early, mid-run, and just before the final step.
+        paused_rows, paused = run(pause_at={1, steps // 2, steps - 1})
+        self.assertEqual(len(straight_rows), 7200)
+        self.assertEqual(straight["departed_vehicles"], 647)
+        self.assertEqual(paused_rows, straight_rows)
+        self.assertEqual(paused, straight)
 
     def test_sumo_teleports_are_counted_when_enabled(self):
         try:
