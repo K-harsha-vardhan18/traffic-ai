@@ -1,0 +1,212 @@
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import subprocess
+import unittest
+from unittest.mock import Mock
+from uuid import UUID
+import xml.etree.ElementTree as ET
+
+from traffic_simulation.backend import TraCIBackend, binary
+from traffic_simulation.observations import observation, validator
+from traffic_simulation.runner import Runner
+from traffic_simulation.scenario import Config, route_choices, write_routes
+
+RUN = "00000000-0000-4000-8000-000000000001"
+HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
+
+
+class FakeBackend:
+    lanes = {"W_J1_0": "J1"}
+    def __init__(self):
+        self.time = 0
+        self.closed = 0
+    def start(self, config):
+        self.config = config
+    def close(self):
+        self.closed += 1
+    def step(self):
+        self.time += self.config.step_length
+        return {"time": self.time, "departed": ["v1"] if self.time == 1 else [],
+                "arrived": ["v1"] if self.time == 2 else [], "signals": {},
+                "halted_vehicle_ids": ["v1"] if self.time == 1 else [],
+                "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": 1,
+                                      "mean_speed_mps": 3, "waiting_time_s": 1, "occupancy_percent": 5}}}
+
+
+class ScenarioTests(unittest.TestCase):
+    def test_invalid_configuration(self):
+        for kwargs in [{"scenario": "bad"}, {"duration": 0}, {"step_length": float("nan")},
+                       {"duration": 1, "step_length": 2}, {"duration": 1, "step_length": .3}, {"seed": -1}]:
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                Config(**kwargs)
+
+    def test_seed_and_demand(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "routes.xml"
+            counts = []
+            for scenario in ("low", "medium", "high"):
+                counts.append(write_routes(Config(scenario=scenario), p))
+            write_routes(Config(), p)
+            first = p.read_bytes()
+            write_routes(Config(), p)
+            self.assertEqual(first, p.read_bytes())
+            write_routes(Config(seed=43), p)
+            self.assertNotEqual(first, p.read_bytes())
+            self.assertEqual(counts, sorted(set(counts)))
+
+    def test_network_and_route_connectivity(self):
+        network = Path(__file__).resolve().parents[1] / "src/traffic_simulation/network"
+        nodes = ET.parse(network / "corridor.nod.xml").getroot()
+        self.assertEqual({n.get("id") for n in nodes if n.get("type") == "traffic_light"}, {"J1", "J2", "J3"})
+        edges = {e.get("id"): e.attrib for e in ET.parse(network / "corridor.edg.xml").getroot()}
+        for route in route_choices():
+            for a, b in zip(route, route[1:]):
+                self.assertEqual(edges[a]["to"], edges[b]["from"])
+                self.assertNotEqual(edges[a]["from"], edges[b]["to"])
+
+
+class RunnerTests(unittest.TestCase):
+    def make_runner(self, validate=lambda row: None):
+        self.backend = FakeBackend()
+        self.rows = []
+        return Runner(Config(duration=2), self.backend, validate, self.rows.append, run_id=RUN)
+
+    def test_pause_resume_completion(self):
+        runner = self.make_runner()
+        runner.start()
+        runner.step()
+        runner.pause()
+        self.assertIsNone(runner.step())
+        self.assertEqual(self.backend.time, 1)
+        runner.resume()
+        runner.step()
+        self.assertEqual(runner.state, "completed")
+        self.assertEqual(runner.summary()["average_completed_waiting_time_s"], 1)
+        self.assertEqual(runner.arrived, 1)
+        self.assertEqual(self.backend.closed, 1)
+        runner.stop()
+        self.assertEqual(self.backend.closed, 1)
+
+    def test_stop_and_invalid_transitions(self):
+        runner = self.make_runner()
+        with self.assertRaises(RuntimeError): runner.resume()
+        runner.start()
+        with self.assertRaises(RuntimeError): runner.start()
+        runner.pause()
+        runner.stop()
+        runner.stop()
+        self.assertEqual(runner.state, "cancelled")
+        self.assertEqual(self.backend.closed, 1)
+        with self.assertRaises(RuntimeError): runner.step()
+
+    def test_start_failure_closes(self):
+        runner = self.make_runner()
+        self.backend.start = Mock(side_effect=RuntimeError("startup"))
+        with self.assertRaisesRegex(RuntimeError, "startup"): runner.start()
+        self.assertEqual(runner.state, "failed")
+        self.assertEqual(self.backend.closed, 1)
+
+    def test_validation_failure_closes_without_emitting(self):
+        runner = self.make_runner(Mock(side_effect=ValueError("invalid")))
+        runner.start()
+        with self.assertRaisesRegex(ValueError, "invalid"): runner.step()
+        self.assertEqual(runner.state, "failed")
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.backend.closed, 1)
+
+    def test_step_failure_closes(self):
+        runner = self.make_runner()
+        runner.start()
+        self.backend.step = Mock(side_effect=RuntimeError("disconnected"))
+        with self.assertRaisesRegex(RuntimeError, "disconnected"): runner.step()
+        self.assertEqual(runner.state, "failed")
+        self.assertEqual(self.backend.closed, 1)
+
+    def test_deterministic_observations(self):
+        results = []
+        for _ in range(2):
+            runner = self.make_runner()
+            runner.start()
+            while runner.state == "running": runner.step()
+            results.append(self.rows)
+        self.assertEqual(*results)
+
+
+class MappingTests(unittest.TestCase):
+    def test_empty_lane_and_stable_id(self):
+        values = {"vehicle_count": 0, "queue_length_vehicles": 0, "mean_speed_mps": -1}
+        row = observation(RUN, 1, 1, 1, "W_J1_0", "J1", values)
+        self.assertEqual(row["mean_speed_mps"], 0)
+        self.assertEqual(row["intersection_id"], "J1")
+        self.assertEqual(UUID(row["observation_id"]).version, 5)
+        self.assertEqual(row, observation(RUN, 1, 1, 1, "W_J1_0", "J1", values))
+
+    def test_impossible_queue_rejected(self):
+        with self.assertRaises(ValueError):
+            observation(RUN, 1, 1, 1, "W_J1_0", "J1", {"vehicle_count": 0, "queue_length_vehicles": 1})
+
+    @unittest.skipUnless(HAS_SCHEMA, "jsonschema not installed")
+    def test_canonical_schema(self):
+        validate = validator()
+        row = observation(RUN, 1, 1, 1, "W_J1_0", "J1", {"vehicle_count": 2, "queue_length_vehicles": 1, "mean_speed_mps": 3})
+        validate(row)
+        from jsonschema import ValidationError
+        for invalid in [row | {"occupancy": 5}, row | {"vehicle_count": -1}, row | {"run_id": "bad"}]:
+            with self.assertRaises(ValidationError): validate(invalid)
+
+
+class BackendCleanupTests(unittest.TestCase):
+    def test_escalates_only_owned_process_and_closes_log(self):
+        backend = TraCIBackend("unused")
+        connection, process, log = Mock(), Mock(), Mock()
+        backend.connection, backend.process, backend.log = connection, process, log
+        process.wait.side_effect = [subprocess.TimeoutExpired("sumo", 5), subprocess.TimeoutExpired("sumo", 5), 0]
+        backend.close()
+        connection.close.assert_called_once_with(False)
+        process.terminate.assert_called_once()
+        process.kill.assert_called_once()
+        log.close.assert_called_once()
+        backend.close()
+        log.close.assert_called_once()
+
+    def test_connection_close_error_still_reaps_process(self):
+        backend = TraCIBackend("unused")
+        connection, process = Mock(), Mock()
+        backend.connection, backend.process = connection, process
+        connection.close.side_effect = OSError("lost socket")
+        with self.assertRaises(OSError): backend.close()
+        process.wait.assert_called_once_with(timeout=5)
+
+
+class IntegrationTests(unittest.TestCase):
+    def test_sumo_reproducibility_smoke(self):
+        try:
+            binary("sumo")
+            binary("netconvert")
+        except FileNotFoundError as exc:
+            self.skipTest(str(exc))
+        if not HAS_SCHEMA or importlib.util.find_spec("traci") is None:
+            self.skipTest("Install simulation dependencies")
+        runs = []
+        for _ in range(2):
+            with tempfile.TemporaryDirectory() as directory:
+                rows = []
+                runner = Runner(Config(duration=120), TraCIBackend(directory), validator(), rows.append, run_id=RUN)
+                try:
+                    runner.start()
+                    while runner.state == "running": runner.step()
+                finally:
+                    runner.stop()
+                self.assertEqual(runner.state, "completed")
+                self.assertEqual(len(rows), 12 * 120)
+                self.assertGreater(runner.departed, 0)
+                self.assertGreater(runner.arrived, 0)
+                self.assertEqual({r["intersection_id"] for r in rows}, {"J1", "J2", "J3"})
+                runs.append(rows)
+        self.assertEqual(*runs)
+
+
+if __name__ == "__main__":
+    unittest.main()

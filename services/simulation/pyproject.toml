@@ -6,7 +6,13 @@ build-backend = "setuptools.build_meta"
 name = "traffic-simulation"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["traci>=1.20,<2"]
+dependencies = ["traci>=1.20,<2", "jsonschema[format]>=4.23,<5"]
+
+[project.scripts]
+traffic-simulation = "traffic_simulation.__main__:main"
+
+[tool.setuptools.package-data]
+traffic_simulation = ["network/*.xml"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
