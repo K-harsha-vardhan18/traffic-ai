@@ -13,7 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8,<9",
+    "pytest>=8,<10",
     "jsonschema[format]>=4.23,<5",
     # Required by FastAPI/Starlette TestClient; retained from the verified environment.
     "httpx>=0.28,<1",

@@ -1,8 +1,34 @@
 # Predictive Traffic Management System
 
-Monorepo foundation for React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL, XGBoost,
-and future optimization. No simulation, ML model, optimizer, or end-to-end pipeline exists yet.
-Read AGENTS.md, docs/architecture.md and docs/interfaces.md before starting module work.
+Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
+XGBoost and optimization. Implemented so far (plan steps 1-8, see CLAUDE.md Status): code-generated
+SUMO grid networks, YAML scenarios, a Controller interface with a fixed-time controller, measurement
+extraction, validated PostgreSQL ingestion (including live, during a run), historical queries, and
+a Docker Compose stack. No ML model, optimizer, dashboard data or HTTP simulation control exists yet.
+Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
+
+## Quick start with Docker (recommended)
+Needs only Git and Docker Desktop (Compose v2). SUMO 1.28.0 and every Python dependency are
+pinned inside the images (`constraints.txt`, `infrastructure/Dockerfile`).
+
+```powershell
+Copy-Item .env.example .env
+# PostgreSQL + migrations + API (http://127.0.0.1:8000/healthz, docs at /docs)
+docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wait
+# One simulation, ingested into PostgreSQL live while it runs (SCENARIO: low, medium, high)
+$env:SCENARIO = "low"; docker compose --env-file .env -f infrastructure/compose.yaml --profile sim run --rm simulate --duration 120
+# Look at the data
+docker compose --env-file .env -f infrastructure/compose.yaml exec postgres psql -U traffic -d traffic -c "SELECT run_id, scenario_id, status FROM simulation_runs"
+# Full Python test suite against the stack's PostgreSQL, with real SUMO
+docker compose --env-file .env -f infrastructure/compose.yaml --profile test run --rm test
+# Stop (keeps data); add -v to also delete the database and run volumes
+docker compose --env-file .env -f infrastructure/compose.yaml down
+```
+
+The Compose project is named `traffic-ai`, so it does not touch other Compose projects. Host
+ports are loopback-only: PostgreSQL on 5433 (avoids a local PostgreSQL on 5432) and the API on
+8000; change `POSTGRES_PORT`/`API_PORT` in `.env` if needed. Run outputs live in the `runs`
+volume. CI (`.github/workflows/ci.yml`) runs these same commands.
 
 ## Layout
 apps/frontend and apps/api are user-facing entry points. services/ contains simulation,
@@ -12,8 +38,9 @@ infrastructure/ holds local configuration; tests/ holds foundation and contract 
 docs/decisions/ records cross-module choices.
 
 ## Local development (PowerShell, repository root)
-Requires Python 3.11+, Node 22.12+, npm, and Git. Docker with Compose is needed only for
-PostgreSQL. SUMO is an external prerequisite for future simulation work.
+For working on the code without containers. Requires Python 3.11+ (3.12 used), Node 22.12+, npm,
+Git, and SUMO 1.28.0 on PATH for simulation work. Install with `-c constraints.txt` for the exact
+versions used in containers and CI. CLAUDE.md lists the full set of commands.
 
 ```powershell
 python -m venv .venv
@@ -43,7 +70,7 @@ docker compose --env-file .env -f infrastructure/compose.yaml down
 ```
 
 The database uses a persistent named volume; down preserves it. Do not use these sample
-credentials in production. No schema migrations are implemented yet.
+credentials in production. Apply migrations with `python -m database.migrate`.
 
 ## Checks
 ```powershell
@@ -57,11 +84,10 @@ docker compose --env-file .env.example -f infrastructure/compose.yaml config --q
 
 The setup check needs only Python's standard library. Pytest validates canonical schemas,
 positive/negative contract payloads and API liveness in-process; these are not real service
-integration tests. Frontend checks require npm install first. Root dependency ranges are
-not locks: Platform should resolve/commit locks before reproducible CI or deployment.
-The npm lockfile is included; use `npm.cmd ci` for subsequent installations.
+integration tests; the SUMO/PostgreSQL integration tests under tests/ and services/ need
+`TEST_DATABASE_URL` and SUMO and otherwise skip. Frontend checks require npm install first.
+Python versions are pinned in `constraints.txt`; the npm lockfile is included (`npm.cmd ci`).
 The Node contract tests provide a second validator for the same shared schemas and fixtures.
 No system-wide software installation is required by these commands.
 
-Git starts on foundation/bootstrap. Create a reviewed baseline commit before using
-`git worktree add ../traffic-ai-simulation -b simulation/runner`. No remote is configured.
+Integrated work is on `integration/phase-1-2` (base `foundation/bootstrap`). No remote is configured.

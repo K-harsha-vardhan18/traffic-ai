@@ -1,0 +1,21 @@
+# Keep the build context small and free of local state and secrets.
+.git
+.github
+**/.venv
+**/.venv-*
+**/venv
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+artifacts
+**/dist
+**/build
+.env
+.env.*
+!.env.example
+*.pem
+*.key
