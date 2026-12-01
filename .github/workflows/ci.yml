@@ -34,7 +34,8 @@ jobs:
 
       - name: Full Python test suite (real SUMO and PostgreSQL)
         run: |
-          $COMPOSE --profile test run --rm test \
+          # -T: no TTY and no stdin, so `run` never consumes the step's script input.
+          $COMPOSE --profile test run --rm -T test \
             python -m pytest -p no:cacheprovider -ra \
               tests services/simulation/tests services/ingestion/tests 2>&1 | tee pytest.log
           # Skips would mean SUMO or the database were missing; CI must not hide that.
@@ -48,7 +49,7 @@ jobs:
 
       - name: One short simulation, ingested live
         run: |
-          SCENARIO=low RUN_NAME=ci-smoke $COMPOSE --profile sim run --rm simulate --duration 60
+          SCENARIO=low RUN_NAME=ci-smoke $COMPOSE --profile sim run --rm -T simulate --duration 60
           $COMPOSE exec -T postgres psql -U traffic -d traffic -Atc \
             "SELECT status, count(o.*) FROM simulation_runs r JOIN traffic_observations o USING (run_id) GROUP BY status" \
             | tee counts.txt
