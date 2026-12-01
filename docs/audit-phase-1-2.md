@@ -1,0 +1,106 @@
+# Audit: Phases 1-2 (steps 1-8) — 2026-12-01
+
+Each step in `docs/PROJECT_PLAN.md` was checked against its "Done when" criterion by
+running it on this machine (Windows, CPython 3.12.10, Node 22.15.1, SUMO 1.28.0,
+TraCI 1.28.0, PostgreSQL 17). The rules in `CLAUDE.md` were checked too, where they apply.
+All outputs went to a temporary directory. No repository files were changed by the audit.
+
+## Summary
+
+| Step | Verdict | Where the work lives |
+| --- | --- | --- |
+| 1 Initialize repository | **Done** | `foundation/bootstrap` (committed) |
+| 2 3-intersection network | **Done** (criterion); rule gaps | `feature/sumo-simulation` (committed) |
+| 3 Simulation runner | **Done** (criterion); rule gaps | `feature/sumo-simulation` (committed) |
+| 4 Traffic measurements | **Done** (criterion); rule gaps | `feature/sumo-simulation` (committed) |
+| 5 PostgreSQL schema | **Partial** | `feature/data-ingestion` (**uncommitted**) |
+| 6 Ingestion pipeline | **Not met** | `feature/data-ingestion` (**uncommitted**) |
+| 7 Historical queries | **Partial** | `feature/data-ingestion` (**uncommitted**) |
+| 8 Containerize services | **Not met** | — |
+
+The three branches have never been merged. No single checkout contains steps 1-7 together.
+
+## Evidence per step
+
+### 1. Initialize repository — Done
+- `python tests/check_setup.py`: PASS. `pytest`: 6 passed. Node contract tests: 5/5.
+  `tsc --noEmit`: pass. Vite production build: pass.
+- Notes: the layout is `apps/api`, `apps/frontend` and `services/*`, not the plan's `backend/` and `ml/`;
+  these are equivalent. **No CI exists** (the plan's review recommendations want CI from Phase 1).
+  The Starlette/httpx deprecation warning and the npm audit advisory
+  (GHSA-fc5q-39xc-vjpf, no fix available) remain open.
+
+### 2. 3-intersection network — Done for the criterion
+- A fresh 600 s headless run (medium, seed 42) compiled the network with signals J1, J2 and J3,
+  measured 12 incoming lanes, and cycled all 6 phases at every junction.
+  146 vehicles drove the full corridor through all three intersections and arrived.
+  Earlier, the user confirmed in SUMO-GUI that vehicles move through all three junctions;
+  the GUI was not reopened in this audit.
+- Rule gaps:
+  - **The network is hand-written plain XML** (`corridor.nod.xml`/`edg.xml`), not generated from code.
+    `CLAUDE.md` requires a configurable generator shared with step 26.
+  - Roads are a single lane. "Medium" demand is already oversaturated:
+    785 vehicles were scheduled but only 647 were inserted (about 18% never entered),
+    and 292 were still in the network at 600 s.
+
+### 3. Simulation runner — Done for the criterion
+- `python -m traffic_simulation --scenario medium --duration 600 --seed 42 --output …`
+  ran with no interaction (exit 0). start/step/pause/resume/stop exist in the Python API,
+  with tests. The 21 simulation and foundation tests pass, including the real-SUMO
+  same-seed reproducibility test.
+- Results match the previously recorded run exactly (647 departed, 355 completed,
+  75.2676 s mean wait), which confirms reproducibility.
+- Rule gaps:
+  - **No YAML scenario config.** Scenarios are CLI flags plus a hard-coded `DEMAND` dict.
+  - **No `Controller` interface.** Only netconvert's static programs exist.
+  - **SUMO version is not pinned** (`traci>=1.20,<2`).
+
+### 4. Traffic measurements — Done for the criterion
+- One run produced 7,200 timestamped observations (12 lanes × 600 s, simulation seconds).
+  Fields cover per-lane vehicle counts, queue lengths and mean speed (contract file),
+  plus per-lane waiting time, occupancy and signal phase/state per junction (diagnostics file).
+- Rule gaps:
+  - **Teleports are disabled (`--time-to-teleport -1`) and collisions are not tracked.**
+    `CLAUDE.md` requires both to be tracked and reported. With teleports off, gridlock
+    is not flagged; the run simply holds vehicles in place.
+  - Waiting time and signal phases appear only in the non-contract diagnostics file.
+
+### 5. PostgreSQL schema — Partial
+- `python -m database.migrate` on an empty database created `simulation_runs`,
+  `traffic_observations`, `simulation_run_metadata` and `schema_migrations`.
+  Re-running it reported "No pending migrations".
+- **Missing tables the plan requires: intersections, lanes, forecasts, signal decisions.**
+- All of this work is uncommitted in the `traffic-ai-ingestion` worktree.
+
+### 6. Ingestion pipeline — Not met
+- What works: 54 tests passed against a real PostgreSQL database, with no skips.
+  Loading the real 7,200-row file inserted 7,200 rows. Re-loading it inserted 0 and
+  counted 7,200 duplicates, so loading is idempotent. Validation and batching work.
+- **Criterion not met:** observations reach PostgreSQL only through a file import after the run
+  finishes. Nothing writes them during a simulation. Per `CLAUDE.md`, live writes must be
+  asynchronous and kept off the control path.
+
+### 7. Historical queries — Partial
+- Queries by run, intersection, lane and time range work. For example, J2 between 300 and 600 s
+  returned 1,204 rows across its 4 lanes.
+- **The default `--limit 1000` silently truncates.** "Last 5 minutes" (300-600 s) returned 1,000 rows
+  instead of 3,612, with no warning. There is no "last N seconds" query; the caller must
+  compute `--from` and raise `--limit` by hand. Both time bounds are inclusive,
+  so 300-600 s returns 301 samples per lane.
+
+### 8. Containerize services — Not met
+- `infrastructure/compose.yaml` defines **only PostgreSQL**. There is no backend service
+  and there are no Dockerfiles. SUMO is not containerized or pinned in Docker; it is
+  documented only as a manual Windows install.
+- `docker compose config` is valid. The Docker engine was not running, so `up` was not tested.
+- On this machine, the installed PostgreSQL 17 service already listens on port 5432,
+  which is the default compose port. `up` with `.env.example` would hit a port conflict.
+
+## Suggested order before Phase 3
+1. Review and commit the ingestion worktree, then merge the branches so one checkout has steps 1-7.
+2. Fix the quick gaps: query truncation and a "last N seconds" query (step 7);
+   the missing schema tables (step 5); teleport and collision tracking (step 4).
+3. Add the foundations Phase 3 depends on: a YAML scenario config, a `Controller` interface
+   and a code-generated network (steps 2-3 rules).
+4. Live asynchronous ingestion during a run (step 6).
+5. Compose with backend and pinned SUMO images, plus CI (step 8 and the Phase 1 CI recommendation).
