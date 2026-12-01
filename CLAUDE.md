@@ -15,7 +15,7 @@ apps/api/ (FastAPI) · apps/frontend/ (React + TS + Tailwind) · services/simula
 Audited 2026-12-01 (details: `docs/audit-phase-1-2.md`):
 - Done: 1, 2, 3, 4, 5, 6, 7. Step 6: `traffic-ingestion follow` ingests a run live in its own process (rows visible in PostgreSQL while SUMO runs). Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Networks are code-generated grids (decision 0003; 1x3 corridor byte-identical to the old XML, 3x4 runs in tests). Still open rule: SUMO not pinned.
 - Not met: 8 (compose has only PostgreSQL; no backend/SUMO containers, no CI).
-- Branches: `integration/phase-1-2` has steps 1-7, the step 4/5/7 fixes, scenarios + Controller, and the grid generator; `feature/live-ingestion` adds live ingestion (109 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
+- Branches: `integration/phase-1-2` has steps 1-7, the step 4/5/7 fixes, scenarios + Controller, the grid generator, and live ingestion (109 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
 Next: fix the Phase 1-2 gaps, then Phase 3.
 Update this section when a step is verified done.
 
