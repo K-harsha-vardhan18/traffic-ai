@@ -110,4 +110,6 @@ Python versions are pinned in `constraints.txt`; the npm lockfile is included (`
 The Node contract tests provide a second validator for the same shared schemas and fixtures.
 No system-wide software installation is required by these commands.
 
-Integrated work is on `integration/phase-1-2` (base `foundation/bootstrap`). No remote is configured.
+Integrated work is on `main` at https://github.com/K-harsha-vardhan18/traffic-ai (local branch
+`integration/phase-1-2` tracks it). New work goes on feature branches merged into `main`;
+CI runs on every push and pull request.
