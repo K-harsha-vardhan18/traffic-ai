@@ -16,7 +16,7 @@ Audited 2026-12-01 (details: `docs/audit-phase-1-2.md`):
 - Done: 1, 2, 3, 4. Steps 2-4 still break CLAUDE.md rules: hand-written network, no YAML scenario config, no `Controller` interface, SUMO not pinned, teleports/collisions not tracked.
 - Partial: 5 (missing intersections/lanes/forecasts/signal-decisions tables), 7 (default limit silently truncates; no "last N seconds" query).
 - Not met: 6 (post-run file import only, not during a simulation), 8 (compose has only PostgreSQL; no backend/SUMO containers, no CI).
-- Branches: simulation on `feature/sumo-simulation` (committed); ingestion/DB on `feature/data-ingestion` (uncommitted); not merged.
+- Branches: steps 1-7 are merged on `integration/phase-1-2` (69 Python tests + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
 Next: fix the Phase 1-2 gaps, then Phase 3.
 Update this section when a step is verified done.
 
