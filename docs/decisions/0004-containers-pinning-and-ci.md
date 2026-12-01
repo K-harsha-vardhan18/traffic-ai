@@ -34,6 +34,6 @@ requires a pinned SUMO version, everything runnable via Docker Compose, and CI f
 - Debian package versions follow the base image tag rather than being pinned individually.
   The base tag is not pinned by digest, and the GitHub Actions are pinned by major version,
   not by commit SHA. Tighten both before any release.
-- The CI workflow has not run on GitHub yet: the repository has no remote. Its steps were
-  run locally from a fresh clone.
+- The CI workflow first ran on GitHub on 2026-12-02 (commit `08b4fa6`) and passed: both jobs
+  and every step (https://github.com/K-harsha-vardhan18/traffic-ai/actions/runs/46740040347). Before that, its steps had only been run locally from a fresh clone.
 - Containers are headless. Use a host SUMO install for `--gui`.
