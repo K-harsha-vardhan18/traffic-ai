@@ -30,6 +30,25 @@ ports are loopback-only: PostgreSQL on 5433 (avoids a local PostgreSQL on 5432) 
 8000; change `POSTGRES_PORT`/`API_PORT` in `.env` if needed. Run outputs live in the `runs`
 volume. CI (`.github/workflows/ci.yml`) runs these same commands.
 
+### Control a run over HTTP
+With the stack up, the API starts SUMO runs itself and stores their data live
+(`docs/interfaces.md`, decision 0006). Runs are paced at 10x real time by default
+(`TRAFFIC_SIM_SPEED` in `.env`; 0 = as fast as possible).
+
+```powershell
+$api = "http://127.0.0.1:8000"; $run = [guid]::NewGuid().ToString()
+Invoke-RestMethod -Method Post "$api/v1/runs" -ContentType "application/json" -Body (@{
+    schema_version = "1.1.0"; run_id = $run; scenario_id = "low"; seed = 42
+    duration_s = 300; step_length_s = 1; status = "created" } | ConvertTo-Json)
+function Send-RunCommand($action) {
+    Invoke-RestMethod -Method Post "$api/v1/runs/$run/commands" -ContentType "application/json" -Body (@{
+        schema_version = "1.1.0"; run_id = $run; command_id = [guid]::NewGuid().ToString()
+        action = $action } | ConvertTo-Json)
+}
+Send-RunCommand start    # then: pause, resume, stop
+Invoke-RestMethod "$api/v1/runs/$run"
+```
+
 ## Layout
 apps/frontend and apps/api are user-facing entry points. services/ contains simulation,
 ingestion, forecasting and optimization packages. packages/contracts/ holds canonical
@@ -44,8 +63,9 @@ versions used in containers and CI. CLAUDE.md lists the full set of commands.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -e "apps/api" -e ".[dev]"
-.venv/Scripts/python -m uvicorn traffic_api.main:app --reload --host 127.0.0.1 --port 8000
+.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e apps/api -e ".[dev]"
+# Run endpoints need PostgreSQL (DATABASE_URL, migrated) and SUMO; /healthz works without them.
+.venv/Scripts/python -m uvicorn traffic_api.main:app --host 127.0.0.1 --port 8000
 ```
 
 In another shell:
@@ -83,9 +103,9 @@ docker compose --env-file .env.example -f infrastructure/compose.yaml config --q
 ```
 
 The setup check needs only Python's standard library. Pytest validates canonical schemas,
-positive/negative contract payloads and API liveness in-process; these are not real service
-integration tests; the SUMO/PostgreSQL integration tests under tests/ and services/ need
-`TEST_DATABASE_URL` and SUMO and otherwise skip. Frontend checks require npm install first.
+positive/negative contract payloads and API liveness in-process. The SUMO/PostgreSQL integration
+tests under tests/, services/ and apps/api/tests (including run control over HTTP) need
+`TEST_DATABASE_URL` and SUMO and otherwise skip; CI fails if any of them skip. Frontend checks require npm install first.
 Python versions are pinned in `constraints.txt`; the npm lockfile is included (`npm.cmd ci`).
 The Node contract tests provide a second validator for the same shared schemas and fixtures.
 No system-wide software installation is required by these commands.

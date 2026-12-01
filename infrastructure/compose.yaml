@@ -1,6 +1,8 @@
 # Local stack. From the repository root:
 #   docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wait
 # starts PostgreSQL, applies migrations, and serves the API on 127.0.0.1:${API_PORT:-8000}.
+# The API starts, pauses, resumes and stops SUMO runs itself: POST /v1/runs, then
+# POST /v1/runs/{run_id}/commands (docs/interfaces.md).
 # On demand (profiles):
 #   ... --profile sim run --rm simulate                # one SUMO run, ingested live
 #   ... --profile test run --rm test                   # full Python test suite
@@ -50,7 +52,13 @@ services:
     image: traffic-ai/api:local
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
-    environment: *database-url
+    environment:
+      <<: *database-url
+      # Simulated seconds per wall-clock second (0 = as fast as possible).
+      TRAFFIC_SIM_SPEED: ${TRAFFIC_SIM_SPEED:-10}
+      TRAFFIC_MAX_ACTIVE_RUNS: ${TRAFFIC_MAX_ACTIVE_RUNS:-1}
+    volumes:
+      - runs:/runs
     depends_on:
       migrate:
         condition: service_completed_successfully

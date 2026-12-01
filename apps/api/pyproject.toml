@@ -4,9 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "traffic-api"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.11"
-dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1"]
+# traffic-simulation and traffic-ingestion are the local packages in services/;
+# install them in the same pip command (see README).
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "traffic-simulation",
+    "traffic-ingestion",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

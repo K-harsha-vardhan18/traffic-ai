@@ -1,7 +1,6 @@
 import argparse
 from dataclasses import asdict
 import json
-import os
 from pathlib import Path
 import sys
 
@@ -9,14 +8,8 @@ from .backend import TraCIBackend
 from .controllers import CONTROLLERS
 from .observations import validator
 from .runner import Runner
+from .rundir import write_json_atomic
 from .scenario import available_scenarios, load_scenario
-
-
-def write_json_atomic(path: Path, value) -> None:
-    """Write JSON to a temporary file, then rename, so readers never see a partial file."""
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
-    os.replace(temporary, path)
 
 
 def main(argv=None):

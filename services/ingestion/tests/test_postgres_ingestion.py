@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import psycopg
@@ -489,9 +490,15 @@ def _select_contract(db, table, columns, key, value):
     return {k: str(v) if isinstance(v, UUID) else v for k, v in row.items()}
 
 
-def test_forecast_and_decision_tables_store_contract_payloads(db, registered_run):
-    from conftest import load_fixture
+FIXTURES = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "fixtures"
 
+
+def load_fixture(name: str) -> dict:
+    # Not `from conftest import ...`: other test folders have a conftest module too.
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def test_forecast_and_decision_tables_store_contract_payloads(db, registered_run):
     run_id = registered_run["run_id"]
     tables = (
         ("traffic_forecasts", FORECAST_COLUMNS, "forecast_id", "TrafficForecast.json"),

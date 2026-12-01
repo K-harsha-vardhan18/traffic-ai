@@ -37,7 +37,7 @@ jobs:
           # -T: no TTY and no stdin, so `run` never consumes the step's script input.
           $COMPOSE --profile test run --rm -T test \
             python -m pytest -p no:cacheprovider -ra \
-              tests services/simulation/tests services/ingestion/tests 2>&1 | tee pytest.log
+              tests services/simulation/tests services/ingestion/tests apps/api/tests 2>&1 | tee pytest.log
           # Skips would mean SUMO or the database were missing; CI must not hide that.
           if grep -E "^SKIPPED" pytest.log; then echo "Unexpected skipped tests"; exit 1; fi
 
@@ -54,6 +54,32 @@ jobs:
             "SELECT status, count(o.*) FROM simulation_runs r JOIN traffic_observations o USING (run_id) GROUP BY status" \
             | tee counts.txt
           grep -qx "completed|720" counts.txt
+
+      - name: Start, pause, resume and finish a run over HTTP
+        run: |
+          API=http://127.0.0.1:8000
+          RUN=$(python3 -c 'import uuid; print(uuid.uuid4())')
+          cmd() {
+            curl --fail-with-body --silent --show-error -H 'Content-Type: application/json' \
+              -d "{\"schema_version\":\"1.1.0\",\"run_id\":\"$RUN\",\"command_id\":\"$(python3 -c 'import uuid; print(uuid.uuid4())')\",\"action\":\"$1\"}" \
+              "$API/v1/runs/$RUN/commands"
+            echo
+          }
+          curl --fail-with-body --silent --show-error -H 'Content-Type: application/json' \
+            -d "{\"schema_version\":\"1.1.0\",\"run_id\":\"$RUN\",\"scenario_id\":\"low\",\"seed\":42,\"duration_s\":60,\"step_length_s\":1,\"status\":\"created\"}" \
+            "$API/v1/runs"
+          echo
+          cmd start | tee start.json; grep -q '"status":"running"' start.json
+          cmd pause | tee pause.json; grep -q '"status":"paused"' pause.json
+          cmd resume | tee resume.json; grep -q '"status":"running"' resume.json
+          for _ in $(seq 120); do
+            curl --silent "$API/v1/runs/$RUN" | tee run.json | grep -q '"status":"completed"' && break
+            sleep 1
+          done
+          grep -q '"status":"completed"' run.json
+          $COMPOSE exec -T postgres psql -U traffic -d traffic -Atc \
+            "SELECT count(*) FROM traffic_observations WHERE run_id = '$RUN'" | tee api-count.txt
+          grep -qx "720" api-count.txt
 
       - name: Logs on failure
         if: failure()
