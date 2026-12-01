@@ -46,7 +46,9 @@ SUMO tools path. Use this worktree's own virtual environment.
 
 The installed console command is also `traffic-simulation`. Choose a new output directory
 for each invocation; existing directories are refused. Duration must be a whole multiple
-of step length. Ctrl+C cancels and closes SUMO. Exit codes: 0 complete, 130 cancelled,
+of step length. observations.jsonl is flushed every step; metadata.json and summary.json
+are written atomically, and summary.json only after observations.jsonl is closed, so
+`traffic-ingestion follow` can ingest the run live. Ctrl+C cancels and closes SUMO. Exit codes: 0 complete, 130 cancelled,
 1 failure. Progress is printed to stderr every 100 steps; stdout receives a JSON summary
 with simulated duration, arrivals, waiting and queue statistics. Failed/cancelled runs
 can contain partial observations; inspect summary status before consuming them.

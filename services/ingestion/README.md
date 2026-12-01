@@ -40,6 +40,7 @@ tests as described below.
 - Historical queries by run, lane, intersection, and simulation-time window,
   with a truncation warning, `--all` paging, and a "last N seconds" query.
 - Separate non-contract storage for Module 1 `metadata.json`/`summary.json`.
+- Live ingestion of a running simulation (`follow`), off the simulation's control path.
 
 ## Database setup
 
@@ -90,6 +91,34 @@ exactly 300 samples per lane.
 
 `python -m traffic_ingestion` and the `traffic-ingestion` console script are
 equivalent after an editable install.
+
+## Live ingestion (during a simulation)
+
+`follow` ingests a simulation run directory while the simulation is still writing it.
+It runs as its own process, so PostgreSQL writes never block the simulation's control loop.
+Start it before or after the simulation, pointing at the simulation's `--output` directory:
+
+```powershell
+# Terminal 1 (waits up to --start-timeout for the run to start)
+.\.venv\Scripts\python.exe -m traffic_ingestion follow --run-dir artifacts/medium-42
+# Terminal 2
+.\.venv\Scripts\python.exe -m traffic_simulation --scenario medium --output artifacts/medium-42
+```
+
+What it does:
+1. Waits for `metadata.json`, then registers the `SimulationRun` (status `running`).
+2. Tails `observations.jsonl`, taking only complete lines. Each batch (`--batch-size`, default
+   1000) is validated and committed on its own, so rows are queryable during the run
+   (for example with `recent --seconds 60`).
+3. When `summary.json` appears (the simulation writes it only after closing the observation
+   file), it reads the remaining lines, sets the run's final status
+   (`completed`/`failed`/`cancelled`), and stores metadata + summary in the sidecar table.
+
+If nothing new arrives for `--idle-timeout` seconds (default 120), for example because the
+simulation was killed, the run is marked `failed` and rows already stored are kept. If the run
+ends before SUMO starts, nothing is registered. Following a run again is safe: stored rows
+count as duplicates. Exit codes: 0 completed, 130 cancelled, 1 failed or error. Progress goes to
+stderr (`--quiet` to silence), and the final counts go to stdout as JSON.
 
 ## Duplicate and conflict semantics
 

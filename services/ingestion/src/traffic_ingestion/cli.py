@@ -108,6 +108,31 @@ def _query(args: argparse.Namespace) -> int:
     return 0
 
 
+def _follow(args: argparse.Namespace) -> int:
+    from .follow import follow_run
+
+    def report(progress):
+        print(
+            f"ingested {progress.inserted} rows "
+            f"({progress.duplicates} duplicates) up to t={progress.latest_simulation_time_s:g} s",
+            file=sys.stderr,
+        )
+
+    with _connect(args) as conn:
+        progress = follow_run(
+            conn,
+            args.run_dir,
+            poll_interval_s=args.poll_interval,
+            batch_size=args.batch_size,
+            start_timeout_s=args.start_timeout,
+            idle_timeout_s=args.idle_timeout,
+            explicit_schema_dir=args.schema_dir,
+            on_batch=None if args.quiet else report,
+        )
+    _print_json(asdict(progress))
+    return {"completed": 0, "cancelled": 130}.get(progress.status, 1)
+
+
 def _recent(args: argparse.Namespace) -> int:
     with _connect(args) as conn:
         rows = repository.recent_observations(
@@ -225,6 +250,22 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("--format", choices=["jsonl", "json"], default="jsonl")
     _add_database_args(query)
     query.set_defaults(func=_query)
+
+    follow = subparsers.add_parser(
+        "follow",
+        help="Ingest a simulation run directory live, while the simulation writes it",
+    )
+    follow.add_argument("--run-dir", required=True, help="The simulation's --output directory")
+    follow.add_argument("--poll-interval", type=float, default=0.5, help="Seconds between file checks")
+    follow.add_argument("--batch-size", type=int, default=1000, help="Rows per committed batch")
+    follow.add_argument("--start-timeout", type=float, default=60,
+                        help="Seconds to wait for the run to start (metadata.json)")
+    follow.add_argument("--idle-timeout", type=float, default=120,
+                        help="Mark the run failed after this many seconds without new data")
+    follow.add_argument("--quiet", action="store_true", help="No per-batch progress on stderr")
+    _add_schema_arg(follow)
+    _add_database_args(follow)
+    follow.set_defaults(func=_follow)
 
     recent = subparsers.add_parser(
         "recent",
