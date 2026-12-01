@@ -1,0 +1,424 @@
+{
+  "_note": "SYNTHETIC placeholder data for the dashboard shell (plan step 10). Not produced by SUMO. run and observations follow SimulationRun 1.1.0 and TrafficObservation 1.0.0 (checked by tests/frontend-placeholder.test.mjs); signals, summary and queueHistory are UI-only shapes until live data arrives in step 12.",
+  "run": {
+    "schema_version": "1.1.0",
+    "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+    "scenario_id": "medium",
+    "seed": 42,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "running"
+  },
+  "recentRuns": [
+    {
+      "schema_version": "1.1.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "scenario_id": "medium",
+      "seed": 42,
+      "duration_s": 3600,
+      "step_length_s": 1,
+      "status": "running"
+    },
+    {
+      "schema_version": "1.1.0",
+      "run_id": "e4b07d29-81a6-4c3f-b5e2-9d1f6a7c0b84",
+      "scenario_id": "high",
+      "seed": 7,
+      "duration_s": 1800,
+      "step_length_s": 1,
+      "status": "completed"
+    },
+    {
+      "schema_version": "1.1.0",
+      "run_id": "3a9f5c18-6e2d-47b1-8c04-f7e2b1d9a356",
+      "scenario_id": "low",
+      "seed": 42,
+      "duration_s": 600,
+      "step_length_s": 1,
+      "status": "paused"
+    },
+    {
+      "schema_version": "1.1.0",
+      "run_id": "b85d2e71-0c94-4f6a-a3d8-5e1c7b2f9046",
+      "scenario_id": "medium",
+      "seed": 1,
+      "duration_s": 600,
+      "step_length_s": 1,
+      "status": "cancelled"
+    },
+    {
+      "schema_version": "1.1.0",
+      "run_id": "51f6a8c3-d27e-4b09-9f15-ac4e8d3b7a62",
+      "scenario_id": "high",
+      "seed": 3,
+      "duration_s": 600,
+      "step_length_s": 1,
+      "status": "failed"
+    }
+  ],
+  "observations": [
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000100",
+      "intersection_id": "J1",
+      "lane_id": "W_J1_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 9,
+      "queue_length_vehicles": 6,
+      "mean_speed_mps": 1.8
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000101",
+      "intersection_id": "J1",
+      "lane_id": "N1_J1_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 4,
+      "queue_length_vehicles": 1,
+      "mean_speed_mps": 9.6
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000102",
+      "intersection_id": "J1",
+      "lane_id": "S1_J1_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 5,
+      "queue_length_vehicles": 3,
+      "mean_speed_mps": 4.1
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000103",
+      "intersection_id": "J1",
+      "lane_id": "J2_J1_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 3,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 12.3
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000104",
+      "intersection_id": "J2",
+      "lane_id": "J1_J2_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 6,
+      "queue_length_vehicles": 3,
+      "mean_speed_mps": 5.2
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000105",
+      "intersection_id": "J2",
+      "lane_id": "N2_J2_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 7,
+      "queue_length_vehicles": 5,
+      "mean_speed_mps": 2.4
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000106",
+      "intersection_id": "J2",
+      "lane_id": "S2_J2_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 2,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 13.1
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000107",
+      "intersection_id": "J2",
+      "lane_id": "J3_J2_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 5,
+      "queue_length_vehicles": 2,
+      "mean_speed_mps": 7.7
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000108",
+      "intersection_id": "J3",
+      "lane_id": "J2_J3_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 4,
+      "queue_length_vehicles": 1,
+      "mean_speed_mps": 9.9
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-000000000109",
+      "intersection_id": "J3",
+      "lane_id": "N3_J3_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 3,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 13.4
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-00000000010a",
+      "intersection_id": "J3",
+      "lane_id": "S3_J3_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 6,
+      "queue_length_vehicles": 4,
+      "mean_speed_mps": 3.6
+    },
+    {
+      "schema_version": "1.0.0",
+      "run_id": "7c1e9a52-3f4b-4d8e-9a61-2b5c8e0f4d13",
+      "observation_id": "00000000-0000-4000-8000-00000000010b",
+      "intersection_id": "J3",
+      "lane_id": "E_J3_0",
+      "simulation_time_s": 1260,
+      "interval_s": 1,
+      "vehicle_count": 8,
+      "queue_length_vehicles": 5,
+      "mean_speed_mps": 2.2
+    }
+  ],
+  "signals": [
+    {
+      "intersection_id": "J1",
+      "phase": 0,
+      "state": "rrrGGgrrrGGg",
+      "time_in_phase_s": 18,
+      "remaining_s": 12
+    },
+    {
+      "intersection_id": "J2",
+      "phase": 1,
+      "state": "rrryyyrrryyy",
+      "time_in_phase_s": 2,
+      "remaining_s": 1
+    },
+    {
+      "intersection_id": "J3",
+      "phase": 2,
+      "state": "GGgrrrGGgrrr",
+      "time_in_phase_s": 7,
+      "remaining_s": 23
+    }
+  ],
+  "summary": {
+    "simulation_time_s": 1260,
+    "departed_vehicles": 412,
+    "completed_vehicles": 338,
+    "average_completed_waiting_time_s": 41.7,
+    "teleports_started": 0,
+    "colliding_vehicles": 0
+  },
+  "queueHistory": [
+    {
+      "simulation_time_s": 960,
+      "J1": 7,
+      "J2": 9,
+      "J3": 13
+    },
+    {
+      "simulation_time_s": 970,
+      "J1": 9,
+      "J2": 10,
+      "J3": 12
+    },
+    {
+      "simulation_time_s": 980,
+      "J1": 11,
+      "J2": 9,
+      "J3": 11
+    },
+    {
+      "simulation_time_s": 990,
+      "J1": 10,
+      "J2": 10,
+      "J3": 10
+    },
+    {
+      "simulation_time_s": 1000,
+      "J1": 11,
+      "J2": 9,
+      "J3": 7
+    },
+    {
+      "simulation_time_s": 1010,
+      "J1": 13,
+      "J2": 10,
+      "J3": 6
+    },
+    {
+      "simulation_time_s": 1020,
+      "J1": 11,
+      "J2": 8,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1030,
+      "J1": 12,
+      "J2": 9,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1040,
+      "J1": 13,
+      "J2": 8,
+      "J3": 3
+    },
+    {
+      "simulation_time_s": 1050,
+      "J1": 10,
+      "J2": 8,
+      "J3": 4
+    },
+    {
+      "simulation_time_s": 1060,
+      "J1": 10,
+      "J2": 6,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1070,
+      "J1": 11,
+      "J2": 7,
+      "J3": 7
+    },
+    {
+      "simulation_time_s": 1080,
+      "J1": 8,
+      "J2": 5,
+      "J3": 7
+    },
+    {
+      "simulation_time_s": 1090,
+      "J1": 8,
+      "J2": 6,
+      "J3": 9
+    },
+    {
+      "simulation_time_s": 1100,
+      "J1": 8,
+      "J2": 4,
+      "J3": 11
+    },
+    {
+      "simulation_time_s": 1110,
+      "J1": 5,
+      "J2": 5,
+      "J3": 13
+    },
+    {
+      "simulation_time_s": 1120,
+      "J1": 5,
+      "J2": 3,
+      "J3": 12
+    },
+    {
+      "simulation_time_s": 1130,
+      "J1": 5,
+      "J2": 4,
+      "J3": 13
+    },
+    {
+      "simulation_time_s": 1140,
+      "J1": 3,
+      "J2": 3,
+      "J3": 14
+    },
+    {
+      "simulation_time_s": 1150,
+      "J1": 4,
+      "J2": 4,
+      "J3": 14
+    },
+    {
+      "simulation_time_s": 1160,
+      "J1": 5,
+      "J2": 3,
+      "J3": 11
+    },
+    {
+      "simulation_time_s": 1170,
+      "J1": 4,
+      "J2": 4,
+      "J3": 11
+    },
+    {
+      "simulation_time_s": 1180,
+      "J1": 5,
+      "J2": 4,
+      "J3": 9
+    },
+    {
+      "simulation_time_s": 1190,
+      "J1": 7,
+      "J2": 5,
+      "J3": 8
+    },
+    {
+      "simulation_time_s": 1200,
+      "J1": 6,
+      "J2": 5,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1210,
+      "J1": 8,
+      "J2": 6,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1220,
+      "J1": 10,
+      "J2": 6,
+      "J3": 4
+    },
+    {
+      "simulation_time_s": 1230,
+      "J1": 9,
+      "J2": 7,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1240,
+      "J1": 11,
+      "J2": 7,
+      "J3": 3
+    },
+    {
+      "simulation_time_s": 1250,
+      "J1": 12,
+      "J2": 8,
+      "J3": 5
+    },
+    {
+      "simulation_time_s": 1260,
+      "J1": 11,
+      "J2": 8,
+      "J3": 6
+    }
+  ]
+}

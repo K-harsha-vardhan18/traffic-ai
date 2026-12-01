@@ -77,7 +77,8 @@ npm.cmd run dev:frontend
 On POSIX use `.venv/bin/python` and `npm`. Some Windows Python distributions also create
 `.venv/bin/python.exe`; use that path instead of Scripts when present. Windows uses npm.cmd to avoid requiring changes
 to PowerShell's script execution policy. API docs are at http://127.0.0.1:8000/docs;
-the frontend prints its own local URL and currently displays an unconnected placeholder.
+the frontend prints its own local URL (http://127.0.0.1:5173) and shows the dashboard shell
+with synthetic placeholder data (apps/frontend/README.md).
 
 Install only the service you work on, e.g. `.venv/Scripts/python -m pip install -e services/forecasting`.
 Optimization currently has no third-party runtime dependencies. TraCI is a client dependency;

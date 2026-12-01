@@ -1,8 +1,26 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { RouterProvider, createBrowserRouter } from 'react-router';
+import { Layout } from './components/Layout';
+import { Overview } from './pages/Overview';
+import { Analytics, Network, NotFound, Runs } from './pages/other';
+import './index.css';
+
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Overview /> },
+      { path: 'network', element: <Network /> },
+      { path: 'runs', element: <Runs /> },
+      { path: 'analytics', element: <Analytics /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><main><h1>Predictive Traffic Management System</h1>
-    <p>Project initialized. Simulation and prediction services are not connected.</p>
-  </main></StrictMode>
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
 );
