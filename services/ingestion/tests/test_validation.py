@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from traffic_ingestion.errors import (
+    BatchValidationError,
+    ContractValidationError,
+    DomainValidationError,
+)
+from traffic_ingestion.validation import (
+    validate_observation,
+    validate_observation_batch,
+    validate_run,
+)
+
+
+def test_canonical_observation_validates(observation_payload):
+    result = validate_observation(observation_payload)
+    assert result == observation_payload
+    assert result["run_id"] == "00000000-0000-4000-8000-000000000001"
+    assert result["observation_id"] == "00000000-0000-4000-8000-000000000002"
+
+
+def test_unknown_field_is_rejected(observation_payload):
+    with pytest.raises(ContractValidationError):
+        validate_observation(observation_payload | {"occupancy": 5})
+
+
+def test_missing_field_is_rejected(observation_payload):
+    payload = copy.deepcopy(observation_payload)
+    del payload["mean_speed_mps"]
+    with pytest.raises(ContractValidationError):
+        validate_observation(payload)
+
+
+def test_unsupported_schema_version_is_rejected(observation_payload):
+    with pytest.raises(ContractValidationError):
+        validate_observation(observation_payload | {"schema_version": "2.0.0"})
+
+
+def test_invalid_uuid_is_rejected(observation_payload):
+    with pytest.raises(ContractValidationError):
+        validate_observation(observation_payload | {"run_id": "not-a-uuid"})
+
+
+def test_queue_cannot_exceed_vehicle_count(observation_payload):
+    with pytest.raises(DomainValidationError):
+        validate_observation(
+            observation_payload | {"vehicle_count": 2, "queue_length_vehicles": 3}
+        )
+
+
+def test_empty_lane_requires_zero_speed(observation_payload):
+    with pytest.raises(DomainValidationError):
+        validate_observation(
+            observation_payload
+            | {
+                "vehicle_count": 0,
+                "queue_length_vehicles": 0,
+                "mean_speed_mps": 0.5,
+            }
+        )
+
+
+@pytest.mark.parametrize("field", ["simulation_time_s", "interval_s", "mean_speed_mps"])
+def test_non_finite_numbers_are_rejected(observation_payload, field):
+    for value in (float("nan"), float("inf")):
+        with pytest.raises(DomainValidationError):
+            validate_observation(observation_payload | {field: value})
+
+
+def test_boolean_count_is_rejected(observation_payload):
+    with pytest.raises((ContractValidationError, DomainValidationError)):
+        validate_observation(observation_payload | {"vehicle_count": True})
+
+
+def test_count_must_fit_postgres_integer(observation_payload):
+    with pytest.raises(DomainValidationError):
+        validate_observation(
+            observation_payload
+            | {
+                "vehicle_count": 2**31,
+                "queue_length_vehicles": 0,
+            }
+        )
+
+
+def test_exact_batch_duplicate_is_deduplicated(observation_payload):
+    batch = validate_observation_batch(
+        [observation_payload, copy.deepcopy(observation_payload)]
+    )
+    assert batch.received == 2
+    assert len(batch.rows) == 1
+    assert batch.duplicates_within_batch == 1
+
+
+def test_conflicting_observation_id_in_batch_is_rejected(
+    observation_payload, make_observation
+):
+    changed = make_observation(mean_speed_mps=9.0)
+    with pytest.raises(BatchValidationError):
+        validate_observation_batch([observation_payload, changed])
+
+
+def test_duplicate_natural_key_with_different_id_is_rejected(
+    observation_payload, make_observation
+):
+    different_id = make_observation(
+        observation_id="00000000-0000-4000-8000-000000000099"
+    )
+    with pytest.raises(BatchValidationError):
+        validate_observation_batch([observation_payload, different_id])
+
+
+def test_mixed_runs_are_rejected(observation_payload, make_observation):
+    other_run = make_observation(
+        run_id="00000000-0000-4000-8000-000000000010",
+        observation_id="00000000-0000-4000-8000-000000000099",
+    )
+    with pytest.raises(BatchValidationError):
+        validate_observation_batch([observation_payload, other_run])
+
+
+def test_expected_run_mismatch_is_rejected(observation_payload):
+    with pytest.raises(BatchValidationError):
+        validate_observation_batch(
+            [observation_payload],
+            expected_run_id="00000000-0000-4000-8000-000000000010",
+        )
+
+
+def test_canonical_run_validates(run_payload):
+    assert validate_run(run_payload) == run_payload
+
+
+def test_step_length_cannot_exceed_duration(run_payload):
+    with pytest.raises(DomainValidationError):
+        validate_run(run_payload | {"duration_s": 1, "step_length_s": 2})
+
+
+def test_invalid_run_status_is_rejected(run_payload):
+    with pytest.raises(ContractValidationError):
+        validate_run(run_payload | {"status": "paused"})
+
+
+def test_negative_seed_is_rejected(run_payload):
+    with pytest.raises(ContractValidationError):
+        validate_run(run_payload | {"seed": -1})
+
+
+def test_bool_seed_is_rejected(run_payload):
+    with pytest.raises((ContractValidationError, DomainValidationError)):
+        validate_run(run_payload | {"seed": True})
+
+
+def test_seed_must_fit_postgres_bigint(run_payload):
+    with pytest.raises(DomainValidationError):
+        validate_run(run_payload | {"seed": 2**63})
