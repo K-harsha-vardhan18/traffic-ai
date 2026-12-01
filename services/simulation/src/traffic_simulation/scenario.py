@@ -15,8 +15,13 @@ class Config:
     seed: int = 42
     step_length: float = 1
     gui: bool = False
+    # SUMO --time-to-teleport: seconds a vehicle may stay blocked before SUMO
+    # teleports it. -1 disables teleports (gridlock then stays visible as queues).
+    time_to_teleport: float = -1
 
     def __post_init__(self):
+        if not (self.time_to_teleport == -1 or (math.isfinite(self.time_to_teleport) and self.time_to_teleport > 0)):
+            raise ValueError("time_to_teleport must be -1 (disabled) or a positive number of seconds")
         if self.scenario not in DEMAND:
             raise ValueError(f"scenario must be one of {list(DEMAND)}")
         if not all(math.isfinite(x) and x > 0 for x in (self.duration, self.step_length)):

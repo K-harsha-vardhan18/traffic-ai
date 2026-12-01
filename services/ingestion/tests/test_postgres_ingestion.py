@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 import pytest
@@ -39,7 +39,10 @@ def test_migrations_are_recorded_and_idempotent(db):
     with db.cursor() as cursor:
         cursor.execute("SELECT version FROM schema_migrations")
         versions = [row["version"] for row in cursor.fetchall()]
-    assert versions == ["0001_ingestion_schema"]
+    assert versions == [
+        "0001_ingestion_schema",
+        "0002_network_forecast_decision_tables",
+    ]
     assert apply_migrations(db) == []
 
 
@@ -294,4 +297,184 @@ def test_database_constraints_reject_invalid_rows(db, registered_run):
             """,
             (str(uuid4()), registered_run["run_id"]),
         )
+    db.rollback()
+
+
+def _two_lane_series(make_observation, times):
+    return [
+        unique_observation(
+            make_observation, lane_id=lane, simulation_time_s=float(t)
+        )
+        for t in times
+        for lane in ("J1_J2_0", "N1_J1_0")
+    ]
+
+
+def test_recent_observations_returns_full_trailing_window(
+    db, registered_run, make_observation
+):
+    from traffic_ingestion.repository import recent_observations
+
+    ingest_observations(db, _two_lane_series(make_observation, range(1, 11)))
+    run_id = registered_run["run_id"]
+
+    rows = recent_observations(db, run_id, 5)
+    # Window is (10 - 5, 10]: times 6..10, both lanes.
+    assert len(rows) == 10
+    assert {row["simulation_time_s"] for row in rows} == {6.0, 7.0, 8.0, 9.0, 10.0}
+
+    one_lane = recent_observations(db, run_id, 5, lane_id="N1_J1_0")
+    assert len(one_lane) == 5
+    assert {row["lane_id"] for row in one_lane} == {"N1_J1_0"}
+
+    assert len(recent_observations(db, run_id, 1000)) == 20
+    assert recent_observations(db, str(uuid4()), 5) == []
+    for bad in (0, -1, float("nan"), float("inf")):
+        with pytest.raises(Exception):
+            recent_observations(db, run_id, bad)
+
+
+def test_recent_observations_is_not_truncated(db, registered_run, make_observation):
+    from traffic_ingestion.repository import recent_observations
+
+    # 1,200 times x 2 lanes = 2,400 rows, above the 1,000-row query default.
+    ingest_observations(db, _two_lane_series(make_observation, range(1, 1201)))
+    rows = recent_observations(db, registered_run["run_id"], 1200)
+    assert len(rows) == 2400
+
+
+def test_query_page_reports_more_rows(db, registered_run, make_observation):
+    from traffic_ingestion.repository import query_observations_page
+
+    ingest_observations(db, _two_lane_series(make_observation, range(1, 4)))
+    run_id = registered_run["run_id"]
+    rows, has_more = query_observations_page(db, run_id, limit=4)
+    assert len(rows) == 4 and has_more is True
+    rows, has_more = query_observations_page(db, run_id, limit=4, offset=4)
+    assert len(rows) == 2 and has_more is False
+    rows, has_more = query_observations_page(db, run_id, limit=6)
+    assert len(rows) == 6 and has_more is False
+
+
+def _schema_dsn(db, database_url):
+    from psycopg.conninfo import make_conninfo
+
+    with db.cursor() as cursor:
+        cursor.execute("SELECT current_schema() AS schema")
+        schema = cursor.fetchone()["schema"]
+    return make_conninfo(database_url, options=f"-c search_path={schema}")
+
+
+def test_cli_query_warns_on_truncation_and_all_pages(
+    db, database_url, registered_run, make_observation, capsys
+):
+    from traffic_ingestion.cli import main
+
+    ingest_observations(db, _two_lane_series(make_observation, range(1, 6)))
+    db.commit()
+    dsn = _schema_dsn(db, database_url)
+    run_id = registered_run["run_id"]
+
+    assert main(["query", "--run-id", run_id, "--limit", "3", "--database-url", dsn]) == 0
+    out, err = capsys.readouterr()
+    assert len(out.splitlines()) == 3
+    assert "truncated at 3 rows" in err and "--offset 3" in err
+
+    assert main(["query", "--run-id", run_id, "--limit", "3", "--all", "--database-url", dsn]) == 0
+    out, err = capsys.readouterr()
+    assert len(out.splitlines()) == 10
+    assert err == ""
+
+    assert main(["recent", "--run-id", run_id, "--seconds", "2", "--database-url", dsn]) == 0
+    out, _ = capsys.readouterr()
+    times = {json.loads(line)["simulation_time_s"] for line in out.splitlines()}
+    assert times == {4.0, 5.0}
+
+
+def test_topology_tables_enforce_keys(db):
+    db.execute(
+        "INSERT INTO intersections (network_id, intersection_id, signalized, x_m, y_m) "
+        "VALUES ('corridor-3', 'J1', true, 0, 0), ('grid-10', 'J1', true, 0, 0)"
+    )
+    db.execute(
+        "INSERT INTO lanes (network_id, lane_id, intersection_id, edge_id, lane_index, "
+        "length_m, speed_limit_mps) VALUES ('corridor-3', 'W_J1_0', 'J1', 'W_J1', 0, 292.8, 13.89)"
+    )
+    db.commit()
+    # Unknown intersection for that network.
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        db.execute(
+            "INSERT INTO lanes (network_id, lane_id, intersection_id, edge_id, lane_index, "
+            "length_m, speed_limit_mps) VALUES ('corridor-3', 'X_0', 'J9', 'X', 0, 10, 10)"
+        )
+    db.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.execute(
+            "INSERT INTO lanes (network_id, lane_id, intersection_id, edge_id, lane_index, "
+            "length_m, speed_limit_mps) VALUES ('corridor-3', 'J1_x', 'J1', 'E', 0, 0, 10)"
+        )
+    db.rollback()
+
+
+FORECAST_COLUMNS = (
+    "forecast_id", "run_id", "schema_version", "intersection_id", "lane_id",
+    "issued_at_simulation_time_s", "horizon_s",
+    "predicted_queue_length_vehicles", "model_version",
+)
+DECISION_COLUMNS = (
+    "decision_id", "run_id", "schema_version", "intersection_id",
+    "effective_at_simulation_time_s", "phase_id", "duration_s", "policy_version",
+)
+
+
+def _insert(db, table, columns, payload):
+    placeholders = ", ".join(["%s"] * len(columns))
+    db.execute(
+        f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})",
+        [payload[c] for c in columns],
+    )
+
+
+def _select_contract(db, table, columns, key, value):
+    with db.cursor() as cursor:
+        cursor.execute(
+            f"SELECT {', '.join(columns)} FROM {table} WHERE {key} = %s", (value,)
+        )
+        row = dict(cursor.fetchone())
+    return {k: str(v) if isinstance(v, UUID) else v for k, v in row.items()}
+
+
+def test_forecast_and_decision_tables_store_contract_payloads(db, registered_run):
+    from conftest import load_fixture
+
+    run_id = registered_run["run_id"]
+    tables = (
+        ("traffic_forecasts", FORECAST_COLUMNS, "forecast_id", "TrafficForecast.json"),
+        ("signal_decisions", DECISION_COLUMNS, "decision_id", "SignalDecision.json"),
+    )
+    for table, columns, key, fixture in tables:
+        payload = load_fixture(fixture) | {"run_id": run_id}
+        _insert(db, table, columns, payload)
+        db.commit()
+        stored = _select_contract(db, table, columns, key, payload[key])
+        assert stored == {c: payload[c] for c in columns}
+
+        # Same natural key under a new ID is rejected.
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            _insert(db, table, columns, payload | {key: str(uuid4())})
+        db.rollback()
+        # Unknown run is rejected.
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            _insert(db, table, columns, payload | {key: str(uuid4()), "run_id": str(uuid4())})
+        db.rollback()
+
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _insert(db, "traffic_forecasts", FORECAST_COLUMNS,
+                load_fixture("TrafficForecast.json")
+                | {"run_id": run_id, "forecast_id": str(uuid4()), "horizon_s": 0})
+    db.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _insert(db, "signal_decisions", DECISION_COLUMNS,
+                load_fixture("SignalDecision.json")
+                | {"run_id": run_id, "decision_id": str(uuid4()), "duration_s": -5})
     db.rollback()

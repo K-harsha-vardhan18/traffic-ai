@@ -493,7 +493,37 @@ def query_observations(
     limit: int = 1000,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
-    """Return contract-shaped observations in deterministic time order."""
+    """Return contract-shaped observations in deterministic time order.
+
+    At most ``limit`` rows are returned. Use :func:`query_observations_page`
+    to learn whether more rows exist, or :func:`recent_observations` for a
+    complete trailing time window.
+    """
+    rows, _ = query_observations_page(
+        conn,
+        run_id,
+        lane_id=lane_id,
+        intersection_id=intersection_id,
+        start_s=start_s,
+        end_s=end_s,
+        limit=limit,
+        offset=offset,
+    )
+    return rows
+
+
+def query_observations_page(
+    conn: psycopg.Connection,
+    run_id: str,
+    *,
+    lane_id: str | None = None,
+    intersection_id: str | None = None,
+    start_s: float | None = None,
+    end_s: float | None = None,
+    limit: int = 1000,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Like :func:`query_observations`, also reporting whether rows remain."""
     limit = _positive_limit(limit)
     if offset < 0:
         raise DomainValidationError("offset cannot be negative")
@@ -501,7 +531,32 @@ def query_observations(
     end = _finite_bound(end_s, "end_s")
     if start is not None and end is not None and start > end:
         raise DomainValidationError("start_s cannot exceed end_s")
+    rows = _select_observations(
+        conn,
+        run_id,
+        lane_id=lane_id,
+        intersection_id=intersection_id,
+        start=start,
+        start_inclusive=True,
+        end=end,
+        limit=limit + 1,
+        offset=offset,
+    )
+    return rows[:limit], len(rows) > limit
 
+
+def _select_observations(
+    conn: psycopg.Connection,
+    run_id: str,
+    *,
+    lane_id: str | None,
+    intersection_id: str | None,
+    start: float | None,
+    start_inclusive: bool,
+    end: float | None,
+    limit: int | None,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
     query = sql.SQL(_OBSERVATION_SELECT + " WHERE run_id = %s")
     parameters: list[Any] = [run_id]
     if lane_id is not None:
@@ -511,21 +566,66 @@ def query_observations(
         query += sql.SQL(" AND intersection_id = %s")
         parameters.append(intersection_id)
     if start is not None:
-        query += sql.SQL(" AND simulation_time_s >= %s")
+        query += sql.SQL(
+            " AND simulation_time_s >= %s"
+            if start_inclusive
+            else " AND simulation_time_s > %s"
+        )
         parameters.append(start)
     if end is not None:
         query += sql.SQL(" AND simulation_time_s <= %s")
         parameters.append(end)
-    query += sql.SQL(
-        " ORDER BY simulation_time_s, lane_id, observation_id "
-        "LIMIT %s OFFSET %s"
-    )
-    parameters.extend([limit, offset])
+    query += sql.SQL(" ORDER BY simulation_time_s, lane_id, observation_id")
+    if limit is not None:
+        query += sql.SQL(" LIMIT %s")
+        parameters.append(limit)
+    if offset:
+        query += sql.SQL(" OFFSET %s")
+        parameters.append(offset)
 
     with conn.cursor() as cursor:
         cursor.execute(query, parameters)
         rows = cursor.fetchall()
     return [_observation_payload(row) for row in rows]
+
+
+def recent_observations(
+    conn: psycopg.Connection,
+    run_id: str,
+    window_s: float,
+    *,
+    lane_id: str | None = None,
+    intersection_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return every observation in the trailing ``window_s`` seconds of a run.
+
+    The window is anchored at the run's latest simulation time T (across all
+    lanes) and covers ``(T - window_s, T]``: a 300 s window at 1 s steps holds
+    exactly 300 samples per lane. Results are not truncated.
+    """
+    window = _finite_bound(window_s, "window_s")
+    if window is None or window <= 0:
+        raise DomainValidationError("window_s must be a positive number")
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT max(simulation_time_s) AS latest "
+            "FROM traffic_observations WHERE run_id = %s",
+            (run_id,),
+        )
+        row = cursor.fetchone()
+    latest = row["latest"] if row else None
+    if latest is None:
+        return []
+    return _select_observations(
+        conn,
+        run_id,
+        lane_id=lane_id,
+        intersection_id=intersection_id,
+        start=latest - window,
+        start_inclusive=False,
+        end=latest,
+        limit=None,
+    )
 
 
 def latest_observations(

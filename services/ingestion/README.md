@@ -37,7 +37,8 @@ tests as described below.
   (`run_id`, `lane_id`, `simulation_time_s`).
 - Out-of-order observation insertion and replay; no chronological insertion
   requirement is imposed.
-- Historical queries by run, lane, intersection, and simulation-time window.
+- Historical queries by run, lane, intersection, and simulation-time window,
+  with a truncation warning, `--all` paging, and a "last N seconds" query.
 - Separate non-contract storage for Module 1 `metadata.json`/`summary.json`.
 
 ## Database setup
@@ -70,11 +71,22 @@ If `DATABASE_URL` is already set, omit `--database-url`.
 # Historical queries
 .\.venv\Scripts\python.exe -m traffic_ingestion query `
     --run-id 00000000-0000-4000-8000-000000000001 `
-    --lane J1_in_0 --from 0 --to 600 --format json
+    --lane W_J1_0 --from 0 --to 600 --format json
+# Every observation in the last 5 minutes of the run (never truncated)
+.\.venv\Scripts\python.exe -m traffic_ingestion recent --run-id <uuid> --seconds 300
 .\.venv\Scripts\python.exe -m traffic_ingestion latest --run-id <uuid>
 .\.venv\Scripts\python.exe -m traffic_ingestion stats --run-id <uuid>
 .\.venv\Scripts\python.exe -m traffic_ingestion list-runs
 ```
+
+Lane IDs are SUMO lane IDs from the corridor network, `<from>_<to>_<index>`
+(for example `W_J1_0`, `J1_J2_0`, `N2_J2_0`).
+
+`query` returns at most `--limit` rows (default 1000). When more rows match, it
+prints a warning to stderr with the `--offset` to continue from; pass `--all`
+to page through every match. `recent` anchors on the run's latest simulation
+time T and returns every row in `(T - seconds, T]`, so 300 s at 1 s steps is
+exactly 300 samples per lane.
 
 `python -m traffic_ingestion` and the `traffic-ingestion` console script are
 equivalent after an editable install.

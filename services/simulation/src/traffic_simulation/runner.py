@@ -11,6 +11,7 @@ class Runner:
         self.state = "created"
         self.time = 0.0
         self.steps = self.departed = self.arrived = self.samples = self.queue_sum = self.queue_max = 0
+        self.teleports = self.collisions = 0
         self.wait = {}
         self.completed_wait = 0.0
         self.error = None
@@ -62,6 +63,9 @@ class Runner:
             self.time = data["time"]
             self.steps += 1
             self.departed += len(data["departed"])
+            self.teleports += len(data["teleport_started_ids"])
+            # SUMO lists each vehicle involved, so a two-car collision counts 2.
+            self.collisions += len(data["colliding_vehicle_ids"])
             for vehicle in data["halted_vehicle_ids"]:
                 self.wait[vehicle] = self.wait.get(vehicle, 0.0) + interval
             for vehicle in data["arrived"]:
@@ -92,4 +96,6 @@ class Runner:
                 "departed_vehicles": self.departed, "completed_vehicles": self.arrived,
                 "average_completed_waiting_time_s": self.completed_wait / self.arrived if self.arrived else None,
                 "mean_queue_vehicles_per_lane_sample": self.queue_sum / self.samples if self.samples else None,
-                "max_queue_vehicles_per_lane": self.queue_max, "observation_count": self.samples, "error": self.error}
+                "max_queue_vehicles_per_lane": self.queue_max, "observation_count": self.samples,
+                "teleports_started": self.teleports, "colliding_vehicles": self.collisions,
+                "time_to_teleport_s": self.config.time_to_teleport, "error": self.error}

@@ -96,6 +96,18 @@ The three branches have never been merged. No single checkout contains steps 1-7
 - On this machine, the installed PostgreSQL 17 service already listens on port 5432,
   which is the default compose port. `up` with `.env.example` would hit a port conflict.
 
+## Follow-up fixes — 2026-12-01 (branch `fix/phase-1-2-quick-gaps`)
+
+| Step | Was | Now | Evidence |
+| --- | --- | --- | --- |
+| 4 | Teleports/collisions untracked | **Tracked** | `summary.json` reports `teleports_started`, `colliding_vehicles`, `time_to_teleport_s`; per-step IDs in diagnostics. New real-SUMO test: high demand with `--time-to-teleport 10` counts > 0 teleports. Default run unchanged (647/355/75.27 s; 0 teleports, 0 collisions). |
+| 5 | Partial | **Done** | Migration `0002` adds `intersections`, `lanes` (keyed by `network_id`), `traffic_forecasts`, `signal_decisions` (canonical v1.0.0 fields). An empty DB migrates to all 8 tables. Contract fixtures round-trip; keys and checks reject bad rows. Nothing writes to these tables yet. |
+| 7 | Partial | **Done** | `recent --seconds 300` on the real run returns 3,600 rows (12 lanes × 300 s, t = 301-600). `query` now warns on stderr when truncated and supports `--all` (3,612 rows for 300-600 s inclusive). |
+
+Tests: 77 Python tests passed (6 foundation, 17 simulation, 54 ingestion), plus 5 Node contract tests,
+with real SUMO 1.28.0 and PostgreSQL 17 and no skips. Still open: steps 6 and 8,
+and the steps 2-3 rule gaps (YAML scenario config, `Controller` interface, generated network, pinned SUMO).
+
 ## Suggested order before Phase 3
 1. Review and commit the ingestion worktree, then merge the branches so one checkout has steps 1-7.
 2. Fix the quick gaps: query truncation and a "last N seconds" query (step 7);
