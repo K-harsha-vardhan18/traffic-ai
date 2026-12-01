@@ -14,7 +14,7 @@ apps/api/ (FastAPI) · apps/frontend/ (React + TS + Tailwind) · services/simula
 ## Status
 Audited 2026-12-01 (details: `docs/audit-phase-1-2.md`):
 - Done: 1-8. Step 8: Docker Compose stack (postgres, migrate, api; `sim` and `test` profiles), SUMO pinned to 1.28.0 in the image, Python pinned by constraints.txt, CI workflow (decision 0004; not yet run on GitHub, no remote). Step 6: `traffic-ingestion follow` ingests a run live in its own process (rows visible in PostgreSQL while SUMO runs). Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Networks are code-generated grids (decision 0003; 1x3 corridor byte-identical to the old XML, 3x4 runs in tests). Contracts: `SimulationRun` and `SimulationCommand` are 1.1.0 with pause/resume (decision 0005); versions are per schema.
-- Branches: `integration/phase-1-2` has steps 1-8, the step 4/5/7 fixes, scenarios + Controller, the grid generator, live ingestion, and containers + CI (step 8; 109 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`. `contracts/pause-resume-proposal` adds decision 0005 (contracts 1.1.0, migration 0003).
+- Branches: `integration/phase-1-2` has steps 1-8, the step 4/5/7 fixes, scenarios + Controller, the grid generator, live ingestion, containers + CI (step 8), and decision 0005 (pause/resume contracts 1.1.0, migration 0003). 126 Python + 7 Node contract tests pass with real SUMO and PostgreSQL. Base: `foundation/bootstrap`.
 Next: Phase 3 (step 9, FastAPI simulation endpoints).
 Update this section when a step is verified done.
 
