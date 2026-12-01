@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Signal colours, shared by the signal heads and the legend. */
+:root {
+  --signal-green: #16a34a;
+  --signal-yellow: #f59e0b;
+  --signal-red: #dc2626;
+}
+
+body {
+  @apply bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+}
