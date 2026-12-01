@@ -13,9 +13,9 @@ apps/api/ (FastAPI) · apps/frontend/ (React + TS + Tailwind) · services/simula
 
 ## Status
 Audited 2026-12-01 (details: `docs/audit-phase-1-2.md`):
-- Done: 1-8. Step 8: Docker Compose stack (postgres, migrate, api; `sim` and `test` profiles), SUMO pinned to 1.28.0 in the image, Python pinned by constraints.txt, CI workflow (decision 0004; not yet run on GitHub, no remote). Step 6: `traffic-ingestion follow` ingests a run live in its own process (rows visible in PostgreSQL while SUMO runs). Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Networks are code-generated grids (decision 0003; 1x3 corridor byte-identical to the old XML, 3x4 runs in tests). Contracts: `SimulationRun` and `SimulationCommand` are 1.1.0 with pause/resume (decision 0005); versions are per schema.
-- Branches: `integration/phase-1-2` has steps 1-8, the step 4/5/7 fixes, scenarios + Controller, the grid generator, live ingestion, containers + CI (step 8), and decision 0005 (pause/resume contracts 1.1.0, migration 0003). 126 Python + 7 Node contract tests pass with real SUMO and PostgreSQL. Base: `foundation/bootstrap`.
-Next: Phase 3 (step 9, FastAPI simulation endpoints).
+- Done: 1-9. Step 9: the API starts, pauses, resumes and stops real SUMO runs over HTTP (`POST /v1/runs`, `POST /v1/runs/{run_id}/commands`, `GET /v1/runs/{run_id}`); runs are in-process threads with live ingestion, paced by `TRAFFIC_SIM_SPEED` (decision 0006). Step 8: Docker Compose stack (postgres, migrate, api; `sim` and `test` profiles), SUMO pinned to 1.28.0 in the image, Python pinned by constraints.txt, CI workflow (decision 0004; not yet run on GitHub, no remote). Step 6: `traffic-ingestion follow` ingests a run live in its own process (rows visible in PostgreSQL while SUMO runs). Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Networks are code-generated grids (decision 0003; 1x3 corridor byte-identical to the old XML, 3x4 runs in tests). Contracts: `SimulationRun` and `SimulationCommand` are 1.1.0 with pause/resume (decision 0005); versions are per schema.
+- Branches: `integration/phase-1-2` has steps 1-8, the step 4/5/7 fixes, scenarios + Controller, the grid generator, live ingestion, containers + CI (step 8), and decision 0005 (pause/resume contracts 1.1.0, migration 0003). 126 Python + 7 Node contract tests pass with real SUMO and PostgreSQL. Base: `foundation/bootstrap`. `feature/api-run-control` adds step 9.
+Next: step 10 (React dashboard shell).
 Update this section when a step is verified done.
 
 ## Rules
@@ -36,15 +36,17 @@ Update this section when a step is verified done.
 Docker (recommended; needs only Docker Desktop): `Copy-Item .env.example .env`, then with `$C = "docker compose --env-file .env -f infrastructure/compose.yaml"`:
 - Start stack: `Invoke-Expression "$C up -d --build --wait"` (PostgreSQL on 127.0.0.1:5433, API on 127.0.0.1:8000)
 - Simulate + ingest live: `$env:SCENARIO="medium"; Invoke-Expression "$C --profile sim run --rm simulate"`
+- Control a run over HTTP: see README "Control a run over HTTP" (`POST /v1/runs`, then `start`/`pause`/`resume`/`stop` commands)
 - Tests in container: `Invoke-Expression "$C --profile test run --rm test"`
 - Stop: `Invoke-Expression "$C down"` (add `-v` to delete this project's volumes)
 
 Host (no containers): PowerShell, from the repository root; `.venv` is standard CPython 3.12 with the API, simulation and
 ingestion packages installed editable. SUMO 1.28.0 must be on PATH (or set SUMO_HOME).
-- Install: `.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev]" -e apps/api -e services/simulation -e "services/ingestion[test]"`
+- Install: `.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev]" -e services/simulation -e "services/ingestion[test]" -e apps/api`
 - Migrate: `.venv\Scripts\python.exe -m database.migrate` (uses `DATABASE_URL`)
 - Run a simulation: `.venv\Scripts\python.exe -m traffic_simulation --scenario medium --output artifacts/<new-dir>`
 - Ingest it live (separate terminal): `.venv\Scripts\python.exe -m traffic_ingestion follow --run-dir artifacts/<same-dir>`
 - Query the last 5 minutes: `.venv\Scripts\python.exe -m traffic_ingestion recent --run-id <uuid> --seconds 300`
-- Tests: `.venv\Scripts\python.exe -m pytest tests services/simulation/tests services/ingestion/tests -ra` (set `TEST_DATABASE_URL` for DB tests; without it they skip), plus `npm.cmd run test:contracts`
+- API with run control: `$env:DATABASE_URL=...; .venv\Scripts\python.exe -m uvicorn traffic_api.main:app --host 127.0.0.1 --port 8000` (`TRAFFIC_SIM_SPEED`, `TRAFFIC_RUNS_DIR`, `TRAFFIC_MAX_ACTIVE_RUNS`)
+- Tests: `.venv\Scripts\python.exe -m pytest tests services/simulation/tests services/ingestion/tests apps/api/tests -ra` (set `TEST_DATABASE_URL` for DB tests; without it they skip), plus `npm.cmd run test:contracts`
 - Benchmark: not built yet (plan step 28).

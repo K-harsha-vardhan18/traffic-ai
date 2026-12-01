@@ -12,16 +12,6 @@ WORKDIR /app
 RUN useradd --create-home --uid 10001 app
 COPY constraints.txt ./
 
-# ---------------------------------------------------------------- API (no SUMO)
-FROM base AS api
-COPY apps/api apps/api
-RUN pip install -c constraints.txt ./apps/api
-USER app
-EXPOSE 8000
-HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
-CMD ["uvicorn", "traffic_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
-
 # ---------------------------------------------------------------- simulation + ingestion worker
 FROM base AS worker
 # Shared libraries the eclipse-sumo binaries link against (found with ldd); the slim
@@ -55,6 +45,19 @@ USER app
 VOLUME ["/runs"]
 CMD ["simulate-and-ingest"]
 
+# ---------------------------------------------------------------- API
+# Built on the worker: the API starts and controls SUMO runs itself (decision 0006).
+FROM worker AS api
+USER root
+COPY apps/api apps/api
+RUN pip install -c constraints.txt -e apps/api
+USER app
+ENV TRAFFIC_RUNS_DIR=/runs
+EXPOSE 8000
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"
+CMD ["uvicorn", "traffic_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
 # ---------------------------------------------------------------- full test suite (CI)
 FROM worker AS test
 USER root
@@ -64,4 +67,4 @@ COPY tests tests
 RUN pip install -c constraints.txt -e ".[dev]" -e apps/api -e "services/ingestion[test]"
 USER app
 CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "-ra", \
-     "tests", "services/simulation/tests", "services/ingestion/tests"]
+     "tests", "services/simulation/tests", "services/ingestion/tests", "apps/api/tests"]

@@ -1,28 +1,32 @@
 # Interfaces
 
-Only `GET /healthz` is implemented: HTTP 200, `{"status":"ok"}`. This is liveness,
-not database readiness. All other endpoints and transports below are proposed.
+Implemented: `GET /healthz` (HTTP 200, `{"status":"ok"}`; liveness, not database readiness),
+the three run endpoints below (`POST /v1/runs`, `GET /v1/runs/{run_id}`,
+`POST /v1/runs/{run_id}/commands`; step 9, decision 0006) and the live JSONL boundary.
+The forecasting and optimization transports are still proposed.
 
-| Producer → consumer | Proposed transport | Contract / behavior |
+| Producer → consumer | Transport | Contract / behavior |
 | --- | --- | --- |
-| UI → API | POST /v1/runs | SimulationRun with status=created; 201 after persistence |
-| UI → API → Simulation | POST /v1/runs/{run_id}/commands | SimulationCommand; 202 after acceptance |
+| UI → API | POST /v1/runs (implemented) | SimulationRun with status=created; 201 after persistence, 200 for an identical repeat |
+| UI → API → Simulation | POST /v1/runs/{run_id}/commands (implemented) | SimulationCommand; 202 after acceptance, body is the SimulationRun after the command |
 | Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
 | Ingestion → Forecasting | Validated persisted observation query | TrafficObservation records |
 | Forecasting → Optimization / API | Validated JSON artifact initially | TrafficForecast |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
-| UI → API | GET /v1/runs/{run_id} | SimulationRun |
+| UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
 
 All payloads include their schema's `schema_version` (per schema, see
 `packages/contracts/README.md`) and a UUID run_id. IDs are opaque strings except
 UUID event/run/command IDs. Schema files in packages/contracts/schemas are authoritative;
 format checking must be enabled. Payloads reject unknown fields. No endpoints above should
-be treated as available until implemented and tested. Proposed errors: 404 unknown run,
-409 invalid state/duplicate ID with conflicting contents, 422 invalid payload.
+be treated as available until implemented and tested. Errors: 404 unknown run,
+409 invalid state/duplicate ID with conflicting contents, 422 invalid payload, 503 database
+not configured or unreachable.
 An accepted command is not a completed run. Repeating an identical command_id is idempotent.
 The path and body run_id must match. A start command references an existing created run;
-stop requests cancellation of a running or paused run. Terminal runs cannot restart under the
-same ID.
+stop requests cancellation of a running or paused run, or of a created run that never started.
+Terminal runs cannot restart under the same ID. Pause, resume and stop of a started run only
+work in the API process that started it (decision 0006); otherwise 409.
 
 Lifecycle (decision 0005; enforced by ingestion's status transitions):
 
@@ -33,7 +37,7 @@ Lifecycle (decision 0005; enforced by ingestion's status transitions):
 | paused | running, failed, cancelled |
 | completed / failed / cancelled | none (terminal) |
 
-Pause and resume (proposed HTTP behaviour, to be built in step 9): `pause` is valid only for
+Pause and resume (implemented in step 9): `pause` is valid only for
 a running run and `resume` only for a paused one; otherwise 409. A new command_id asking for
 the state the run is already in is a 409, not a silent no-op. Pausing freezes simulation
 time, so a paused-and-resumed run gives the same results as one run straight through. The

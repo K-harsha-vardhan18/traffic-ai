@@ -1,5 +1,35 @@
-# Api
+# API
 
-Owner: Api. Install independently with `python -m pip install -e apps/api` from the repository root.
+Owner: API. FastAPI service: health plus simulation run control (plan step 9, decision 0006).
 
-Only the health endpoint is implemented.
+Install from the repository root together with the local packages it uses:
+
+```powershell
+.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e apps/api
+```
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /healthz` | Process liveness only (no database check) |
+| `POST /v1/runs` | Register a SimulationRun 1.1.0 (status `created`); 201 new, 200 identical repeat |
+| `GET /v1/runs/{run_id}` | The stored SimulationRun |
+| `POST /v1/runs/{run_id}/commands` | SimulationCommand 1.1.0: `start`, `pause`, `resume`, `stop`; 202 with the run after it |
+
+Errors: 404 unknown run, 409 invalid state or reused `command_id`, 422 invalid payload,
+503 database not configured or unreachable. Interactive docs: `/docs`.
+
+Settings (environment):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | none | PostgreSQL with migrations applied; run endpoints return 503 without it |
+| `TRAFFIC_RUNS_DIR` | `artifacts/api-runs` (`/runs` in Docker) | Run directories (`<run_id>/metadata.json`, `observations.jsonl`, `summary.json`) |
+| `TRAFFIC_SIM_SPEED` | `10` | Simulated seconds per wall-clock second; `0` = as fast as possible |
+| `TRAFFIC_MAX_ACTIVE_RUNS` | `1` | Concurrent SUMO runs; one more start is a 409 |
+
+The API owns the runs it starts: each gets a step-loop thread (SUMO is its own process)
+and a live-ingestion thread, so database writes stay off the step loop. Pause, resume
+and stop only work for runs started by the same API process.
+
+Tests: `apps/api/tests` (fake backend; needs `TEST_DATABASE_URL`) and
+`tests/test_api_simulation.py` (real SUMO over HTTP).
