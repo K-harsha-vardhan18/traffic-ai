@@ -15,7 +15,7 @@ apps/api/ (FastAPI) · apps/frontend/ (React + TS + Tailwind) · services/simula
 Audited 2026-12-01 (details: `docs/audit-phase-1-2.md`):
 - Done: 1, 2, 3, 4, 5, 7. Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Still open rules: hand-written network (needs a code generator), SUMO not pinned.
 - Not met: 6 (post-run file import only, not during a simulation), 8 (compose has only PostgreSQL; no backend/SUMO containers, no CI).
-- Branches: `integration/phase-1-2` has steps 1-7 + the step 4/5/7 fixes; `feature/scenario-controller` adds scenarios + Controller (92 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
+- Branches: `integration/phase-1-2` has steps 1-7, the step 4/5/7 fixes, and scenarios + Controller (92 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
 Next: fix the Phase 1-2 gaps, then Phase 3.
 Update this section when a step is verified done.
 
