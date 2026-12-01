@@ -34,6 +34,19 @@ The runner is idempotent: already recorded migrations are skipped.
 - `simulation_run_metadata` — non-contract sidecar for Module 1 metadata and
   summary artifacts.
 
+`0002_network_forecast_decision_tables.sql` creates:
+
+- `intersections` and `lanes` — network topology keyed by `network_id`, so
+  generated networks of different sizes can coexist. Lanes reference their
+  intersection within the same network.
+- `traffic_forecasts` — canonical `TrafficForecast` v1.0.0 fields plus
+  `created_at`; one row per run/lane/issue time/horizon/model version.
+- `signal_decisions` — canonical `SignalDecision` v1.0.0 fields plus
+  `created_at`; one row per run/intersection/effective time/policy version.
+
+No code writes to the 0002 tables yet; forecasting, optimization and the network
+generator will populate them in later plan steps.
+
 `schema_migrations` is created by the runner, not by a numbered migration.
 
 ## PostgreSQL for integration tests

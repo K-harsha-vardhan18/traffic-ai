@@ -69,7 +69,11 @@ is not guaranteed realized flow. W/E vehicles cross all three intersections. Sid
 selects straight/left/right routes, then follows the corridor to a boundary. Explicit
 vehicle departures are sorted. Same seed/configuration and SUMO/netconvert versions give
 reproducible demand; the smoke test checks numerical reproducibility. Teleportation is
-disabled. The simulation ends at the fixed horizon even if vehicles remain queued.
+disabled by default (`--time-to-teleport -1`), so gridlock stays visible as queues;
+pass a positive number of seconds to let SUMO teleport blocked vehicles. Either way,
+teleports and collisions are counted every step and reported in summary.json, and the
+per-step vehicle IDs are in diagnostics.jsonl. The simulation ends at the fixed horizon
+even if vehicles remain queued.
 
 ## Artifacts and interfaces
 
@@ -77,10 +81,14 @@ disabled. The simulation ends at the fixed horizon even if vehicles remain queue
   checking before output. Schema is loaded from packages/contracts in an editable install;
   wheel users must supply `--schema` with the canonical schema path.
 - diagnostics.jsonl: LOCAL non-contract lane waiting time seconds, occupancy percent,
-  signal states, arrived/departed IDs and halted vehicle IDs. Do not ingest this file as
+  signal states, arrived/departed IDs, halted vehicle IDs, and the IDs of vehicles that
+  started a teleport (`teleport_started_ids`) or collided (`colliding_vehicle_ids`)
+  in that step. Do not ingest this file as
   TrafficObservation. These fields are unsupported by v1 and are not added to it.
 - summary.json: status, simulated seconds, departed/completed counts, average completed
-  waiting seconds, mean/max lane-sample queues, observation count and error text.
+  waiting seconds, mean/max lane-sample queues, observation count, `teleports_started`,
+  `colliding_vehicles` (each vehicle involved counts once per collision step, so a
+  two-car crash adds 2), the `time_to_teleport_s` setting, and error text.
 - metadata.json: run UUID, config, SUMO/netconvert versions and command. Also retained:
   phases.json, run.sumocfg, corridor.net.xml, demand.rou.xml, sumo.log, netconvert.log.
 

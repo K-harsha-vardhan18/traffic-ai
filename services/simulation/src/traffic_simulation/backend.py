@@ -62,7 +62,8 @@ class TraCIBackend:
             port = sock.getsockname()[1]
         command = [binary("sumo-gui" if config.gui else "sumo"), "-c", str(self.directory / "run.sumocfg"),
                    "--seed", str(config.seed), "--step-length", str(config.step_length),
-                   "--remote-port", str(port), "--no-step-log", "true", "--time-to-teleport", "-1"]
+                   "--remote-port", str(port), "--no-step-log", "true",
+                   "--time-to-teleport", f"{config.time_to_teleport:g}"]
         if config.gui:
             command += ["--start", "true"]
         self.log = (self.directory / "sumo.log").open("w", encoding="utf-8")
@@ -80,6 +81,8 @@ class TraCIBackend:
         c.simulationStep()
         return {"time": c.simulation.getTime(), "departed": list(c.simulation.getDepartedIDList()),
                 "arrived": list(c.simulation.getArrivedIDList()),
+                "teleport_started_ids": list(c.simulation.getStartingTeleportIDList()),
+                "colliding_vehicle_ids": list(c.simulation.getCollidingVehiclesIDList()),
                 "signals": {j: {"phase": c.trafficlight.getPhase(j), "state": c.trafficlight.getRedYellowGreenState(j)} for j in ("J1", "J2", "J3")},
                 "lanes": {lane: {"vehicle_count": c.lane.getLastStepVehicleNumber(lane),
                                   "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),

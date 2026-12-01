@@ -30,6 +30,8 @@ class FakeBackend:
         self.time += self.config.step_length
         return {"time": self.time, "departed": ["v1"] if self.time == 1 else [],
                 "arrived": ["v1"] if self.time == 2 else [], "signals": {},
+                "teleport_started_ids": ["v2"] if self.time == 2 else [],
+                "colliding_vehicle_ids": ["v3", "v4"] if self.time == 1 else [],
                 "halted_vehicle_ids": ["v1"] if self.time == 1 else [],
                 "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": 1,
                                       "mean_speed_mps": 3, "waiting_time_s": 1, "occupancy_percent": 5}}}
@@ -38,7 +40,8 @@ class FakeBackend:
 class ScenarioTests(unittest.TestCase):
     def test_invalid_configuration(self):
         for kwargs in [{"scenario": "bad"}, {"duration": 0}, {"step_length": float("nan")},
-                       {"duration": 1, "step_length": 2}, {"duration": 1, "step_length": .3}, {"seed": -1}]:
+                       {"duration": 1, "step_length": 2}, {"duration": 1, "step_length": .3}, {"seed": -1},
+                       {"time_to_teleport": 0}, {"time_to_teleport": -2}, {"time_to_teleport": float("inf")}]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 Config(**kwargs)
 
@@ -88,6 +91,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.backend.closed, 1)
         runner.stop()
         self.assertEqual(self.backend.closed, 1)
+
+    def test_teleports_and_collisions_are_counted(self):
+        runner = self.make_runner()
+        runner.start()
+        runner.step()
+        runner.step()
+        summary = runner.summary()
+        self.assertEqual(summary["teleports_started"], 1)
+        self.assertEqual(summary["colliding_vehicles"], 2)
+        self.assertEqual(summary["time_to_teleport_s"], -1)
 
     def test_stop_and_invalid_transitions(self):
         runner = self.make_runner()
@@ -204,8 +217,31 @@ class IntegrationTests(unittest.TestCase):
                 self.assertGreater(runner.departed, 0)
                 self.assertGreater(runner.arrived, 0)
                 self.assertEqual({r["intersection_id"] for r in rows}, {"J1", "J2", "J3"})
+                # Teleports are disabled by default, so none may occur.
+                self.assertEqual(runner.summary()["teleports_started"], 0)
+                self.assertIsInstance(runner.summary()["colliding_vehicles"], int)
                 runs.append(rows)
         self.assertEqual(*runs)
+
+    def test_sumo_teleports_are_counted_when_enabled(self):
+        try:
+            binary("sumo")
+            binary("netconvert")
+        except FileNotFoundError as exc:
+            self.skipTest(str(exc))
+        if not HAS_SCHEMA or importlib.util.find_spec("traci") is None:
+            self.skipTest("Install simulation dependencies")
+        with tempfile.TemporaryDirectory() as directory:
+            # High demand with a short threshold forces SUMO to teleport jammed vehicles.
+            config = Config(scenario="high", duration=300, time_to_teleport=10)
+            runner = Runner(config, TraCIBackend(directory), validator(), run_id=RUN)
+            try:
+                runner.start()
+                while runner.state == "running": runner.step()
+            finally:
+                runner.stop()
+            self.assertEqual(runner.state, "completed")
+            self.assertGreater(runner.summary()["teleports_started"], 0)
 
 
 if __name__ == "__main__":

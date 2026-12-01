@@ -72,23 +72,52 @@ def _import_metadata(args: argparse.Namespace) -> int:
     return 0
 
 
-def _query(args: argparse.Namespace) -> int:
-    with _connect(args) as conn:
-        rows = repository.query_observations(
-            conn,
-            args.run_id,
-            lane_id=args.lane,
-            intersection_id=args.intersection,
-            start_s=args.start_s,
-            end_s=args.end_s,
-            limit=args.limit,
-            offset=args.offset,
-        )
-    if args.format == "json":
+def _emit_rows(rows: list[dict[str, Any]], output_format: str) -> None:
+    if output_format == "json":
         _print_json(rows)
     else:
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
+
+
+def _query(args: argparse.Namespace) -> int:
+    filters = dict(
+        lane_id=args.lane,
+        intersection_id=args.intersection,
+        start_s=args.start_s,
+        end_s=args.end_s,
+    )
+    rows: list[dict[str, Any]] = []
+    offset = args.offset
+    with _connect(args) as conn:
+        while True:
+            page, has_more = repository.query_observations_page(
+                conn, args.run_id, limit=args.limit, offset=offset, **filters
+            )
+            rows.extend(page)
+            offset += len(page)
+            if not has_more or not args.all:
+                break
+    _emit_rows(rows, args.format)
+    if has_more:
+        print(
+            f"warning: output truncated at {len(rows)} rows; more rows exist. "
+            f"Use --all, or continue with --offset {offset}.",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def _recent(args: argparse.Namespace) -> int:
+    with _connect(args) as conn:
+        rows = repository.recent_observations(
+            conn,
+            args.run_id,
+            args.seconds,
+            lane_id=args.lane,
+            intersection_id=args.intersection,
+        )
+    _emit_rows(rows, args.format)
     return 0
 
 
@@ -188,9 +217,31 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("--to", dest="end_s", type=float, default=None)
     query.add_argument("--limit", type=int, default=1000)
     query.add_argument("--offset", type=int, default=0)
+    query.add_argument(
+        "--all",
+        action="store_true",
+        help="Fetch every matching row, paging by --limit; never truncates",
+    )
     query.add_argument("--format", choices=["jsonl", "json"], default="jsonl")
     _add_database_args(query)
     query.set_defaults(func=_query)
+
+    recent = subparsers.add_parser(
+        "recent",
+        help="Every observation in the last N simulation seconds of a run",
+    )
+    recent.add_argument("--run-id", required=True)
+    recent.add_argument(
+        "--seconds",
+        type=float,
+        default=300.0,
+        help="Trailing window length in simulation seconds (default 300)",
+    )
+    recent.add_argument("--lane", default=None)
+    recent.add_argument("--intersection", default=None)
+    recent.add_argument("--format", choices=["jsonl", "json"], default="jsonl")
+    _add_database_args(recent)
+    recent.set_defaults(func=_recent)
 
     latest = subparsers.add_parser(
         "latest", help="Return the latest observation for each lane in a run"

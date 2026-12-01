@@ -17,12 +17,15 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--step-length", type=float, default=1)
     parser.add_argument("--gui", action="store_true")
+    parser.add_argument("--time-to-teleport", type=float, default=-1,
+                        help="SUMO teleport threshold in seconds; -1 (default) disables teleports")
     parser.add_argument("--output", type=Path, default=Path("artifacts/simulation"))
     parser.add_argument("--schema", type=Path)
     args = parser.parse_args(argv)
     runner = None
     try:
-        config = Config(args.scenario, args.duration, args.seed, args.step_length, args.gui)
+        config = Config(args.scenario, args.duration, args.seed, args.step_length, args.gui,
+                        args.time_to_teleport)
         validate = validator(args.schema)
         # Refuse existing output directories rather than overwrite previous runs.
         directory = args.output.resolve()
