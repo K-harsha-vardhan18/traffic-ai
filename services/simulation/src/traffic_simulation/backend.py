@@ -29,6 +29,7 @@ class TraCIBackend:
         self.process = None
         self.log = None
         self.lanes = {}
+        self.phases = {}
 
     def start(self, config):
         import traci
@@ -50,6 +51,7 @@ class TraCIBackend:
                   for tls in tree.findall("tlLogic")}
         if set(phases) != {"J1", "J2", "J3"} or len(self.lanes) != 12:
             raise ValueError("Compiled network must have three signals and twelve incoming lanes")
+        self.phases = phases
         (self.directory / "phases.json").write_text(json.dumps(phases, indent=2), encoding="utf-8")
         write_routes(config, self.directory / "demand.rou.xml")
         root = ET.Element("configuration")
@@ -83,13 +85,20 @@ class TraCIBackend:
                 "arrived": list(c.simulation.getArrivedIDList()),
                 "teleport_started_ids": list(c.simulation.getStartingTeleportIDList()),
                 "colliding_vehicle_ids": list(c.simulation.getCollidingVehiclesIDList()),
-                "signals": {j: {"phase": c.trafficlight.getPhase(j), "state": c.trafficlight.getRedYellowGreenState(j)} for j in ("J1", "J2", "J3")},
+                "signals": {j: {"phase": c.trafficlight.getPhase(j), "state": c.trafficlight.getRedYellowGreenState(j),
+                                "next_switch": c.trafficlight.getNextSwitch(j),
+                                "spent": c.trafficlight.getSpentDuration(j)} for j in ("J1", "J2", "J3")},
                 "lanes": {lane: {"vehicle_count": c.lane.getLastStepVehicleNumber(lane),
                                   "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),
                                   "mean_speed_mps": c.lane.getLastStepMeanSpeed(lane),
                                   "waiting_time_s": c.lane.getWaitingTime(lane),
                                   "occupancy_percent": c.lane.getLastStepOccupancy(lane)} for lane in sorted(self.lanes)},
                 "halted_vehicle_ids": [v for v in c.vehicle.getIDList() if c.vehicle.getSpeed(v) < 0.1]}
+
+    def apply(self, commands):
+        """Send already-validated controller commands to SUMO."""
+        for command in commands:
+            self.connection.trafficlight.setPhaseDuration(command.intersection_id, command.remaining_s)
 
     def close(self):
         try:

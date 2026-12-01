@@ -11,7 +11,9 @@ import xml.etree.ElementTree as ET
 from traffic_simulation.backend import TraCIBackend, binary
 from traffic_simulation.observations import observation, validator
 from traffic_simulation.runner import Runner
-from traffic_simulation.scenario import Config, route_choices, write_routes
+from traffic_simulation.controllers import (ControllerConfig, FixedTimeController, GreenDurationCommand,
+    SignalState, Snapshot, Controller, is_green_state, validate_commands)
+from traffic_simulation.scenario import Config, available_scenarios, load_scenario, parse_scenario, route_choices, write_routes
 
 RUN = "00000000-0000-4000-8000-000000000001"
 HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
@@ -39,9 +41,11 @@ class FakeBackend:
 
 class ScenarioTests(unittest.TestCase):
     def test_invalid_configuration(self):
-        for kwargs in [{"scenario": "bad"}, {"duration": 0}, {"step_length": float("nan")},
+        for kwargs in [{"network": "bad"}, {"demand_vph": 0}, {"duration": 0}, {"step_length": float("nan")},
                        {"duration": 1, "step_length": 2}, {"duration": 1, "step_length": .3}, {"seed": -1},
-                       {"time_to_teleport": 0}, {"time_to_teleport": -2}, {"time_to_teleport": float("inf")}]:
+                       {"time_to_teleport": 0}, {"time_to_teleport": -2}, {"time_to_teleport": float("inf")},
+                       {"controller": ControllerConfig(type="nope")}, {"controller": ControllerConfig(interval_s=0)},
+                       {"controller": ControllerConfig(min_green_s=70)}, {"controller": ControllerConfig(interval_s=2.5)}]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 Config(**kwargs)
 
@@ -50,7 +54,7 @@ class ScenarioTests(unittest.TestCase):
             p = Path(d) / "routes.xml"
             counts = []
             for scenario in ("low", "medium", "high"):
-                counts.append(write_routes(Config(scenario=scenario), p))
+                counts.append(write_routes(load_scenario(scenario), p))
             write_routes(Config(), p)
             first = p.read_bytes()
             write_routes(Config(), p)
@@ -233,7 +237,7 @@ class IntegrationTests(unittest.TestCase):
             self.skipTest("Install simulation dependencies")
         with tempfile.TemporaryDirectory() as directory:
             # High demand with a short threshold forces SUMO to teleport jammed vehicles.
-            config = Config(scenario="high", duration=300, time_to_teleport=10)
+            config = load_scenario("high", duration=300, time_to_teleport=10)
             runner = Runner(config, TraCIBackend(directory), validator(), run_id=RUN)
             try:
                 runner.start()

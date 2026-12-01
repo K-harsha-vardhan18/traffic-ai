@@ -1,0 +1,16 @@
+# Scenario config (format: traffic-ai/scenario@1). The file name must equal id.
+format: traffic-ai/scenario@1
+id: high
+description: "Heavy, oversaturated demand on the 3-intersection corridor"
+network: corridor-3
+demand:
+  vehicles_per_hour_per_entry: 1200   # seeded exponential arrivals at each of 8 entries
+seed: 42
+duration_s: 600
+step_length_s: 1
+time_to_teleport_s: -1                # -1 disables SUMO teleports
+controller:
+  type: fixed_time
+  interval_s: 5                       # how often the controller is asked for decisions
+  min_green_s: 5
+  max_green_s: 60

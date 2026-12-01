@@ -108,6 +108,15 @@ Tests: 77 Python tests passed (6 foundation, 17 simulation, 54 ingestion), plus 
 with real SUMO 1.28.0 and PostgreSQL 17 and no skips. Still open: steps 6 and 8,
 and the steps 2-3 rule gaps (YAML scenario config, `Controller` interface, generated network, pinned SUMO).
 
+## Follow-up — scenario configs and Controller interface (branch `feature/scenario-controller`)
+
+Steps 2-3 rule gaps "no YAML scenario config" and "no `Controller` interface" are closed
+(docs/decisions/0002). On the same scenario, `fixed_time` gives a 30 s green and a
+test controller holds it to 45 s through the interface; commands during yellow are
+rejected. Registered `medium` reproduces the audit run exactly, and its demand file is
+byte-identical. 92 Python tests and 5 Node contract tests pass. Still open: a code-generated
+network, a pinned SUMO version, and steps 6 and 8.
+
 ## Suggested order before Phase 3
 1. Review and commit the ingestion worktree, then merge the branches so one checkout has steps 1-7.
 2. Fix the quick gaps: query truncation and a "last N seconds" query (step 7);

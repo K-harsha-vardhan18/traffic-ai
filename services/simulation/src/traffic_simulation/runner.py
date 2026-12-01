@@ -1,26 +1,35 @@
 """Single-threaded orchestration; pause/resume are explicit API operations."""
+from dataclasses import asdict
 from uuid import uuid4
+
+from .controllers import NetworkInfo, SignalState, Snapshot, create_controller, validate_commands
 from .observations import observation
 
 
 class Runner:
-    def __init__(self, config, backend, validate, emit=lambda row: None, diagnostics=lambda row: None, run_id=None):
+    def __init__(self, config, backend, validate, emit=lambda row: None, diagnostics=lambda row: None,
+                 run_id=None, controller=None):
         self.config, self.backend, self.validate = config, backend, validate
         self.emit, self.diagnostics = emit, diagnostics
+        self.controller = controller or create_controller(config.controller)
         self.run_id = str(run_id or uuid4())
         self.state = "created"
         self.time = 0.0
         self.steps = self.departed = self.arrived = self.samples = self.queue_sum = self.queue_max = 0
         self.teleports = self.collisions = 0
+        self.commands_applied = 0
         self.wait = {}
         self.completed_wait = 0.0
         self.error = None
+        self.total_steps = round(config.duration / config.step_length)
+        self.interval_steps = round(config.controller.interval_s / config.step_length)
 
     def start(self):
         if self.state != "created":
             raise RuntimeError("start requires created state")
         try:
             self.backend.start(self.config)
+            self.controller.reset(NetworkInfo(dict(self.backend.lanes), dict(getattr(self.backend, "phases", {}))))
             self.state = "running"
         except BaseException as exc:
             self._fail(exc)
@@ -50,6 +59,19 @@ class Runner:
         except Exception as cleanup:
             self.error += f"; cleanup: {cleanup}"
 
+    def _signal_states(self, signals):
+        # Time in phase comes from SUMO (getSpentDuration), not local bookkeeping.
+        return {junction: SignalState(junction, s["phase"], s["state"], s["spent"], s["next_switch"] - self.time)
+                for junction, s in signals.items()}
+
+    def _decide(self, data, signal_states):
+        snapshot = Snapshot(self.time, signal_states, data["lanes"], dict(self.backend.lanes))
+        commands = validate_commands(self.controller.decide(snapshot), snapshot, self.config.controller)
+        if commands:
+            self.backend.apply(commands)
+            self.commands_applied += len(commands)
+        return commands
+
     def step(self):
         if self.state == "paused":
             return None
@@ -71,6 +93,7 @@ class Runner:
             for vehicle in data["arrived"]:
                 self.arrived += 1
                 self.completed_wait += self.wait.pop(vehicle, 0.0)
+            signal_states = self._signal_states(data["signals"])
             rows = []
             for lane, values in sorted(data["lanes"].items()):
                 row = observation(self.run_id, self.steps, self.time, interval, lane, self.backend.lanes[lane], values)
@@ -82,8 +105,13 @@ class Runner:
                 self.samples += 1
                 self.queue_sum += q
                 self.queue_max = max(self.queue_max, q)
-            self.diagnostics({"run_id": self.run_id, **data})
-            if self.steps >= round(self.config.duration / self.config.step_length):
+            final = self.steps >= self.total_steps
+            commands = []
+            if not final and self.steps % self.interval_steps == 0:
+                commands = self._decide(data, signal_states)
+            self.diagnostics({"run_id": self.run_id, **data,
+                              "controller_commands": [asdict(c) for c in commands]})
+            if final:
                 self.backend.close()
                 self.state = "completed"
             return data
@@ -92,10 +120,12 @@ class Runner:
             raise
 
     def summary(self):
-        return {"run_id": self.run_id, "status": self.state, "simulated_duration_s": self.time,
+        return {"run_id": self.run_id, "status": self.state, "scenario_id": self.config.scenario_id,
+                "controller": self.config.controller.type, "simulated_duration_s": self.time,
                 "departed_vehicles": self.departed, "completed_vehicles": self.arrived,
                 "average_completed_waiting_time_s": self.completed_wait / self.arrived if self.arrived else None,
                 "mean_queue_vehicles_per_lane_sample": self.queue_sum / self.samples if self.samples else None,
                 "max_queue_vehicles_per_lane": self.queue_max, "observation_count": self.samples,
                 "teleports_started": self.teleports, "colliding_vehicles": self.collisions,
-                "time_to_teleport_s": self.config.time_to_teleport, "error": self.error}
+                "time_to_teleport_s": self.config.time_to_teleport,
+                "controller_commands_applied": self.commands_applied, "error": self.error}

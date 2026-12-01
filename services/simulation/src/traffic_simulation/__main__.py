@@ -5,27 +5,35 @@ from pathlib import Path
 import sys
 
 from .backend import TraCIBackend
+from .controllers import CONTROLLERS
 from .observations import validator
 from .runner import Runner
-from .scenario import Config
+from .scenario import available_scenarios, load_scenario
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Three-intersection SUMO corridor")
-    parser.add_argument("--scenario", choices=["low", "medium", "high"], default="medium")
-    parser.add_argument("--duration", type=float, default=600)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--step-length", type=float, default=1)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--scenario", choices=available_scenarios(), default=None,
+                        help="Registered scenario name (default: medium)")
+    source.add_argument("--config", type=Path, default=None, help="Scenario YAML file instead of a registered name")
+    overrides = parser.add_argument_group("overrides (default: the scenario's own values)")
+    overrides.add_argument("--duration", type=float)
+    overrides.add_argument("--seed", type=int)
+    overrides.add_argument("--step-length", type=float)
+    overrides.add_argument("--time-to-teleport", type=float,
+                           help="SUMO teleport threshold in seconds; -1 disables teleports")
+    overrides.add_argument("--controller", choices=sorted(CONTROLLERS))
     parser.add_argument("--gui", action="store_true")
-    parser.add_argument("--time-to-teleport", type=float, default=-1,
-                        help="SUMO teleport threshold in seconds; -1 (default) disables teleports")
     parser.add_argument("--output", type=Path, default=Path("artifacts/simulation"))
     parser.add_argument("--schema", type=Path)
     args = parser.parse_args(argv)
     runner = None
     try:
-        config = Config(args.scenario, args.duration, args.seed, args.step_length, args.gui,
-                        args.time_to_teleport)
+        config = load_scenario(name=None if args.config else (args.scenario or "medium"), path=args.config,
+                               duration=args.duration, seed=args.seed, step_length=args.step_length,
+                               time_to_teleport=args.time_to_teleport, controller_type=args.controller,
+                               gui=args.gui or None)
         validate = validator(args.schema)
         # Refuse existing output directories rather than overwrite previous runs.
         directory = args.output.resolve()

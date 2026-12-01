@@ -34,10 +34,14 @@ SUMO tools path. Use this worktree's own virtual environment.
 ## CLI
 
 ```powershell
-.\.venv\Scripts\python.exe -m traffic_simulation --scenario low --duration 600 --seed 42 --output artifacts/low-42
-.\.venv\Scripts\python.exe -m traffic_simulation --scenario medium --duration 600 --seed 42 --output artifacts/medium-42
-.\.venv\Scripts\python.exe -m traffic_simulation --scenario high --duration 600 --seed 42 --output artifacts/high-42
-.\.venv\Scripts\python.exe -m traffic_simulation --gui --scenario medium --duration 600 --step-length 0.5 --seed 42 --output artifacts/gui-42
+.\.venv\Scripts\python.exe -m traffic_simulation --scenario low --output artifacts/low-42
+.\.venv\Scripts\python.exe -m traffic_simulation --scenario medium --output artifacts/medium-42
+.\.venv\Scripts\python.exe -m traffic_simulation --scenario high --output artifacts/high-42
+# Overrides replace the scenario's own values and are recorded in metadata.json:
+.\.venv\Scripts\python.exe -m traffic_simulation --scenario medium --seed 7 --duration 300 --output artifacts/medium-7
+.\.venv\Scripts\python.exe -m traffic_simulation --gui --scenario medium --step-length 0.5 --output artifacts/gui-42
+# A scenario YAML file outside the registry (local development):
+.\.venv\Scripts\python.exe -m traffic_simulation --config my-scenario.yaml --output artifacts/custom
 ```
 
 The installed console command is also `traffic-simulation`. Choose a new output directory
@@ -46,6 +50,55 @@ of step length. Ctrl+C cancels and closes SUMO. Exit codes: 0 complete, 130 canc
 1 failure. Progress is printed to stderr every 100 steps; stdout receives a JSON summary
 with simulated duration, arrivals, waiting and queue statistics. Failed/cancelled runs
 can contain partial observations; inspect summary status before consuming them.
+
+## Scenario configs
+
+Every run is driven by a YAML scenario config. Registered scenarios live in
+src/traffic_simulation/scenarios/ (`low`, `medium`, `high`); the file name must equal
+its `id`. API runs should only use registered names (see docs/interfaces.md).
+
+```yaml
+format: traffic-ai/scenario@1
+id: medium
+description: "..."
+network: corridor-3                  # only network so far
+demand:
+  vehicles_per_hour_per_entry: 600   # seeded exponential arrivals at each of 8 entries
+seed: 42
+duration_s: 600
+step_length_s: 1
+time_to_teleport_s: -1               # optional; -1 disables SUMO teleports
+controller:
+  type: fixed_time                   # any registered controller
+  interval_s: 5                      # optional; decision interval, whole steps
+  min_green_s: 5                     # optional; bounds enforced on every command
+  max_green_s: 60                    # optional
+```
+
+Parsing is strict: unknown or missing keys, a different `format`, an unknown network or
+controller, and non-whole step counts are rejected before SUMO starts. metadata.json
+records the effective config (after CLI overrides) and the YAML file's SHA-256.
+
+## Controllers
+
+All signal controllers implement `traffic_simulation.controllers.Controller`, so they run
+on identical scenarios. Every `interval_s` the runner passes a read-only `Snapshot`
+(simulation time, per-intersection phase index, signal state, time in phase from SUMO's
+`getSpentDuration`, remaining time, and per-lane measurements). The controller returns a
+list of `GreenDurationCommand(intersection_id, remaining_s)`; an empty list keeps the plan.
+
+Safety: a command can only set how much longer the *current green* phase lasts. Yellow and
+all-red phases are never shortened or skipped, so the compiled clearance sequence always
+runs. `validate_commands` rejects commands for unknown or duplicate intersections,
+non-green phases, non-finite or negative values, and greens outside
+[`min_green_s`, `max_green_s`]; a rejected command fails the run (nothing is sent to SUMO).
+Applied commands are recorded per step in diagnostics.jsonl (`controller_commands`) and
+counted in summary.json (`controller_commands_applied`).
+
+Registered controllers: `fixed_time` (runs netconvert's static programs unchanged; issues
+no commands). Reactive, Max-Pressure, actuated, Webster and predictive controllers are
+later plan steps and plug into the same interface. Choosing the next phase (rather than
+only the green length) is not supported yet; it needs explicit transition validation.
 
 ## Network and reproducibility
 
@@ -61,10 +114,10 @@ netconvert receives 30 s green, 3 s yellow, 2 s all-red settings. Its generated 
 phases (including any protected turns) are exported to phases.json. Each array index is
 the phase ID for that intersection; states and durations identify exactly which movements
 are enabled in that SUMO version. Runtime diagnostics report phase IDs and signal states.
-No signal overrides or optimization controller are implemented.
+Controllers may lengthen or shorten green phases only (see Controllers).
 
-Low/medium/high demand uses seeded exponential arrivals at 180/600/1200 vehicles/hour per
-external entry, respectively (eight entries). Congestion can delay insertion, so demand
+The low/medium/high scenarios use seeded exponential arrivals at 180/600/1200
+vehicles/hour per external entry, respectively (eight entries). Congestion can delay insertion, so demand
 is not guaranteed realized flow. W/E vehicles cross all three intersections. Side traffic
 selects straight/left/right routes, then follows the corridor to a boundary. Explicit
 vehicle departures are sorted. Same seed/configuration and SUMO/netconvert versions give
