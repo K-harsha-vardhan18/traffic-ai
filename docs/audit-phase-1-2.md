@@ -142,7 +142,8 @@ PostgreSQL, applies migrations and serves a healthy API. The `simulate` profile 
 to the Windows host, with 7,200 rows and status `completed` in PostgreSQL. The `test` profile
 passes 109 Python tests with no skips. Found and fixed along the way: the SUMO wheel needed six
 system libraries, and the first build check missed that because of a pipe. The build now fails
-if SUMO cannot run. The CI workflow mirrors these commands but has not run on GitHub (no remote).
+if SUMO cannot run. The CI workflow mirrors these commands. It had not run on GitHub at the time of this audit;
+its first GitHub run (2026-12-02, commit `08b4fa6`) passed.
 **All Phase 1-2 steps (1-8) are Done.**
 
 ## Suggested order before Phase 3
