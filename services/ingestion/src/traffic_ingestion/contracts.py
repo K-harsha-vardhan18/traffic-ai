@@ -1,7 +1,8 @@
 """Canonical JSON Schema loading and validation.
 
 The shared schemas in packages/contracts are authoritative. This module never
-copies or edits them; it loads the checked-in v1.0.0 files at runtime.
+copies or edits them; it loads the checked-in schema files at runtime.
+Versions are per schema (decision 0005).
 """
 
 from __future__ import annotations
@@ -16,9 +17,12 @@ from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 from .errors import ContractValidationError
 
-SCHEMA_VERSION = "1.0.0"
 OBSERVATION_SCHEMA = "TrafficObservation.schema.json"
 RUN_SCHEMA = "SimulationRun.schema.json"
+# Version each schema file defines. Older SimulationRun payloads are upcast
+# in validation.validate_run; other versions are rejected.
+SCHEMA_VERSIONS = {OBSERVATION_SCHEMA: "1.0.0", RUN_SCHEMA: "1.1.0"}
+RUN_SCHEMA_VERSION = SCHEMA_VERSIONS[RUN_SCHEMA]
 
 
 def _find_default_schema_dir() -> Path:

@@ -142,7 +142,28 @@ def test_step_length_cannot_exceed_duration(run_payload):
 
 def test_invalid_run_status_is_rejected(run_payload):
     with pytest.raises(ContractValidationError):
-        validate_run(run_payload | {"status": "paused"})
+        validate_run(run_payload | {"status": "stalled"})
+
+
+def test_paused_status_is_valid_at_1_1_0(run_payload):
+    assert run_payload["schema_version"] == "1.1.0"
+    assert validate_run(run_payload | {"status": "paused"})["status"] == "paused"
+
+
+def test_run_1_0_0_is_upcast(run_payload):
+    legacy = run_payload | {"schema_version": "1.0.0", "status": "running"}
+    assert validate_run(legacy) == run_payload | {"status": "running"}
+
+
+def test_paused_labelled_1_0_0_is_rejected(run_payload):
+    with pytest.raises(ContractValidationError, match="has no status 'paused'"):
+        validate_run(run_payload | {"schema_version": "1.0.0", "status": "paused"})
+
+
+@pytest.mark.parametrize("version", ["0.9.0", "1.2.0", "2.0.0", None, ["1.0.0"]])
+def test_unsupported_run_versions_are_rejected(run_payload, version):
+    with pytest.raises(ContractValidationError):
+        validate_run(run_payload | {"schema_version": version})
 
 
 def test_negative_seed_is_rejected(run_payload):
@@ -158,3 +179,17 @@ def test_bool_seed_is_rejected(run_payload):
 def test_seed_must_fit_postgres_bigint(run_payload):
     with pytest.raises(DomainValidationError):
         validate_run(run_payload | {"seed": 2**63})
+
+
+def test_legacy_run_with_non_string_status_is_a_contract_error(run_payload):
+    with pytest.raises(ContractValidationError):
+        validate_run(run_payload | {"schema_version": "1.0.0", "status": ["paused"]})
+
+
+def test_schema_versions_match_schema_files():
+    import json
+    from traffic_ingestion.contracts import SCHEMA_VERSIONS, schema_dir
+
+    for name, version in SCHEMA_VERSIONS.items():
+        schema = json.loads((schema_dir() / name).read_text(encoding="utf-8"))
+        assert schema["properties"]["schema_version"]["const"] == version, name

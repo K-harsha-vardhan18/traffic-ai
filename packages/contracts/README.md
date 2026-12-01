@@ -1,4 +1,18 @@
-# Shared contracts v1.0.0
+# Shared contracts
+
+Versions are per schema (decision 0005). The version is the `schema_version` const and
+the end of `$id`:
+
+| Schema | Version |
+| --- | --- |
+| SimulationRun | 1.1.0 (adds status `paused`) |
+| SimulationCommand | 1.1.0 (adds actions `pause`, `resume`) |
+| TrafficObservation | 1.0.0 |
+| TrafficForecast | 1.0.0 |
+| SignalDecision | 1.0.0 |
+
+Fixtures are `fixtures/<Name>.json` plus optional variants `fixtures/<Name>.<variant>.json`;
+the contract tests validate all of them.
 
 JSON Schema Draft 2020-12 is the authoritative language-neutral wire format.
 Validate with format checking enabled (UUIDs included). Fixtures are synthetic,

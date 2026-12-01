@@ -8,7 +8,7 @@ class IngestionError(Exception):
 
 
 class ContractValidationError(IngestionError):
-    """A payload does not satisfy its canonical v1.0.0 JSON Schema."""
+    """A payload does not satisfy its canonical JSON Schema."""
 
 
 class DomainValidationError(IngestionError):

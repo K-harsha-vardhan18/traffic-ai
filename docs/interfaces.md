@@ -1,4 +1,4 @@
-# Initial interfaces — v1.0.0
+# Interfaces
 
 Only `GET /healthz` is implemented: HTTP 200, `{"status":"ok"}`. This is liveness,
 not database readiness. All other endpoints and transports below are proposed.
@@ -13,15 +13,33 @@ not database readiness. All other endpoints and transports below are proposed.
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
 | UI → API | GET /v1/runs/{run_id} | SimulationRun |
 
-All payloads include schema_version=1.0.0 and a UUID run_id. IDs are opaque strings except
+All payloads include their schema's `schema_version` (per schema, see
+`packages/contracts/README.md`) and a UUID run_id. IDs are opaque strings except
 UUID event/run/command IDs. Schema files in packages/contracts/schemas are authoritative;
 format checking must be enabled. Payloads reject unknown fields. No endpoints above should
 be treated as available until implemented and tested. Proposed errors: 404 unknown run,
 409 invalid state/duplicate ID with conflicting contents, 422 invalid payload.
 An accepted command is not a completed run. Repeating an identical command_id is idempotent.
 The path and body run_id must match. A start command references an existing created run;
-stop requests cancellation of a running run. Terminal runs cannot restart under the same ID.
-Proposed lifecycle: created → running → completed/failed/cancelled.
+stop requests cancellation of a running or paused run. Terminal runs cannot restart under the
+same ID.
+
+Lifecycle (decision 0005; enforced by ingestion's status transitions):
+
+| From | To |
+| --- | --- |
+| created | running, failed, cancelled |
+| running | paused, completed, failed, cancelled |
+| paused | running, failed, cancelled |
+| completed / failed / cancelled | none (terminal) |
+
+Pause and resume (proposed HTTP behaviour, to be built in step 9): `pause` is valid only for
+a running run and `resume` only for a paused one; otherwise 409. A new command_id asking for
+the state the run is already in is a 409, not a silent no-op. Pausing freezes simulation
+time, so a paused-and-resumed run gives the same results as one run straight through. The
+API applies a transition to the runner first and then stores it, one command per run at a
+time, so a stored `paused` always means the runner is paused. A paused run must be resumed
+before it can complete.
 
 Live boundary (implemented): the simulation writes `metadata.json` atomically once SUMO
 starts, appends and flushes `observations.jsonl` every step, and writes `summary.json`

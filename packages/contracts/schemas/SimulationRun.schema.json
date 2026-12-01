@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:traffic-ai:SimulationRun:1.0.0",
+  "$id": "urn:traffic-ai:SimulationRun:1.1.0",
   "title": "SimulationRun",
   "type": "object",
   "additionalProperties": false,
@@ -15,7 +15,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "run_id": {
       "type": "string",
@@ -41,6 +41,7 @@
       "enum": [
         "created",
         "running",
+        "paused",
         "completed",
         "failed",
         "cancelled"
