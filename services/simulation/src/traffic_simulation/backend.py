@@ -7,6 +7,7 @@ import socket
 import subprocess
 import xml.etree.ElementTree as ET
 
+from .network import junction_ids, write_plain_xml
 from .scenario import write_routes
 
 
@@ -30,14 +31,17 @@ class TraCIBackend:
         self.log = None
         self.lanes = {}
         self.phases = {}
+        self.junctions = []
 
     def start(self, config):
         import traci
         self.directory.mkdir(parents=True, exist_ok=True)
-        sources = Path(__file__).parent / "network"
-        network = self.directory / "corridor.net.xml"
-        command = [binary("netconvert"), "--node-files", str(sources / "corridor.nod.xml"),
-                   "--edge-files", str(sources / "corridor.edg.xml"), "--no-turnarounds", "true",
+        spec = config.network
+        self.junctions = junction_ids(spec)
+        nodes, edges = write_plain_xml(spec, self.directory)
+        network = self.directory / "network.net.xml"
+        command = [binary("netconvert"), "--node-files", str(nodes),
+                   "--edge-files", str(edges), "--no-turnarounds", "true",
                    "--tls.default-type", "static", "--tls.green.time", "30",
                    "--tls.yellow.time", "3", "--tls.allred.time", "2", "--output-file", str(network)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
@@ -45,18 +49,20 @@ class TraCIBackend:
         result.check_returncode()
         tree = ET.parse(network)
         self.lanes = {lane.attrib["id"]: edge.attrib["to"]
-                      for edge in tree.findall("edge") if edge.get("to") in {"J1", "J2", "J3"}
+                      for edge in tree.findall("edge") if edge.get("to") in set(self.junctions)
                       for lane in edge.findall("lane")}
         phases = {tls.attrib["id"]: [p.attrib for p in tls.findall("phase")]
                   for tls in tree.findall("tlLogic")}
-        if set(phases) != {"J1", "J2", "J3"} or len(self.lanes) != 12:
-            raise ValueError("Compiled network must have three signals and twelve incoming lanes")
+        expected_lanes = 4 * spec.lanes_per_direction * spec.junction_count
+        if set(phases) != set(self.junctions) or len(self.lanes) != expected_lanes:
+            raise ValueError(f"Compiled network must have {spec.junction_count} signals and "
+                             f"{expected_lanes} incoming lanes; got {len(phases)} and {len(self.lanes)}")
         self.phases = phases
         (self.directory / "phases.json").write_text(json.dumps(phases, indent=2), encoding="utf-8")
         write_routes(config, self.directory / "demand.rou.xml")
         root = ET.Element("configuration")
         inputs = ET.SubElement(root, "input")
-        ET.SubElement(inputs, "net-file", value="corridor.net.xml")
+        ET.SubElement(inputs, "net-file", value="network.net.xml")
         ET.SubElement(inputs, "route-files", value="demand.rou.xml")
         ET.ElementTree(root).write(self.directory / "run.sumocfg", encoding="utf-8", xml_declaration=True)
         with socket.socket() as sock:
@@ -87,7 +93,7 @@ class TraCIBackend:
                 "colliding_vehicle_ids": list(c.simulation.getCollidingVehiclesIDList()),
                 "signals": {j: {"phase": c.trafficlight.getPhase(j), "state": c.trafficlight.getRedYellowGreenState(j),
                                 "next_switch": c.trafficlight.getNextSwitch(j),
-                                "spent": c.trafficlight.getSpentDuration(j)} for j in ("J1", "J2", "J3")},
+                                "spent": c.trafficlight.getSpentDuration(j)} for j in self.junctions},
                 "lanes": {lane: {"vehicle_count": c.lane.getLastStepVehicleNumber(lane),
                                   "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),
                                   "mean_speed_mps": c.lane.getLastStepMeanSpeed(lane),

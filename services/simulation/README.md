@@ -1,4 +1,4 @@
-# Module 1: SUMO corridor and runner
+# Module 1: SUMO network generator and runner
 
 Worktree: traffic-ai-simulation; branch: feature/sumo-simulation. Real SUMO integration
 was verified locally by the user on Windows with SUMO 1.28.0, as recorded below.
@@ -61,7 +61,16 @@ its `id`. API runs should only use registered names (see docs/interfaces.md).
 format: traffic-ai/scenario@1
 id: medium
 description: "..."
-network: corridor-3                  # only network so far
+network:
+  id: corridor-3                     # label recorded with each run
+  generator: grid                    # only generator so far
+  rows: 1
+  columns: 3                         # 1 x 3 = the 3-intersection corridor
+  spacing_m: 300                     # optional from here down (defaults shown)
+  arm_length_m: 250
+  boundary_length_m: 300
+  lanes_per_direction: 1
+  speed_mps: 13.89
 demand:
   vehicles_per_hour_per_entry: 600   # seeded exponential arrivals at each of 8 entries
 seed: 42
@@ -102,12 +111,24 @@ only the green length) is not supported yet; it needs explicit transition valida
 
 ## Network and reproducibility
 
-Source SUMO plain XML is in src/traffic_simulation/network/. netconvert compiles it per
-run and generates all non-U-turn connections and static traffic light programs. No
-generated net.xml is checked in; network compilation passed locally with SUMO 1.28.0.
-J1, J2, J3 form a connected east-west corridor with 300 m spacing, 250 m north/south arms,
-and W/E boundaries 300 m from the outer junctions. Roads have one lane per direction at
-13.89 m/s. All 12 incoming lanes are measured, excluding internal and boundary-outbound
+Networks are generated from code, never hand-drawn: `traffic_simulation.network` builds a
+`rows x columns` grid of signalized junctions from the scenario's `network` block and writes
+SUMO plain XML (network.nod.xml, network.edg.xml) into each run directory. netconvert then
+compiles network.net.xml and generates all non-U-turn connections and static traffic light
+programs. The 3-intersection corridor (1 x 3) and larger grids (for example 3 x 4 = 12
+signals) use the same generator; only parameters differ.
+
+Naming: junctions `J1..Jn` row-major from the north-west (row 0 at y = 0, rows extend
+south); boundary nodes `N<c>`/`S<c>` per column and `W<r>`/`E<r>` per row (just `W`/`E` with
+one row); edges `<from>_<to>`; lanes SUMO's `<edge>_<index>`. East-west roads have
+priority 2, north-south roads priority 1. For 1 x 3 the generated XML is byte-identical to
+the original hand-written corridor files (kept as golden fixtures in tests/fixtures/), so
+earlier results reproduce exactly. Default corridor geometry: 300 m spacing, 250 m
+north/south arms, W/E boundaries 300 m from the outer junctions, one lane per direction
+at 13.89 m/s.
+
+Every incoming lane of every signalized junction is measured (4 x lanes per direction x
+junctions; 12 for the corridor, 48 for 3 x 4), excluding internal and boundary-outbound
 lanes. Mapping uses compiled edge `to` attributes, not lane-name guessing.
 
 netconvert receives 30 s green, 3 s yellow, 2 s all-red settings. Its generated static
@@ -117,9 +138,11 @@ are enabled in that SUMO version. Runtime diagnostics report phase IDs and signa
 Controllers may lengthen or shorten green phases only (see Controllers).
 
 The low/medium/high scenarios use seeded exponential arrivals at 180/600/1200
-vehicles/hour per external entry, respectively (eight entries). Congestion can delay insertion, so demand
-is not guaranteed realized flow. W/E vehicles cross all three intersections. Side traffic
-selects straight/left/right routes, then follows the corridor to a boundary. Explicit
+vehicles/hour per external entry, respectively (2 x rows + 2 x columns entries; eight for the corridor). Congestion can delay insertion,
+so demand is not guaranteed realized flow. W/E vehicles drive straight along their row and
+cross every junction in it. N/S vehicles pick uniformly between straight along their
+column, or a left or right turn at their first junction followed by that row to a boundary.
+Turning ratios are not configurable yet. Explicit
 vehicle departures are sorted. Same seed/configuration and SUMO/netconvert versions give
 reproducible demand; the smoke test checks numerical reproducibility. Teleportation is
 disabled by default (`--time-to-teleport -1`), so gridlock stays visible as queues;
@@ -143,7 +166,8 @@ even if vehicles remain queued.
   `colliding_vehicles` (each vehicle involved counts once per collision step, so a
   two-car crash adds 2), the `time_to_teleport_s` setting, and error text.
 - metadata.json: run UUID, config, SUMO/netconvert versions and command. Also retained:
-  phases.json, run.sumocfg, corridor.net.xml, demand.rou.xml, sumo.log, netconvert.log.
+  phases.json, run.sumocfg, network.nod.xml, network.edg.xml, network.net.xml,
+  demand.rou.xml, sumo.log, netconvert.log.
 
 Counts/speed are end-of-step snapshots; queue means speed below 0.1 m/s. Empty-lane mean
 speed is zero; interval_s is elapsed simulated time since the previous sample. UUID5 IDs
@@ -213,6 +237,7 @@ the foundation test/API extras in this worktree and run:
 
 No calibrated traffic model, pedestrian traffic, real-road signal safety guarantee,
 ML, optimization, database or HTTP integration. GUI inspection confirms movement, not
-real-world timing calibration or safety. Scaling requires extending source XML and
-the three-junction registry/checks together. Python/SUMO versions are not locked.
+real-world timing calibration or safety. Only regular grids are generated (no irregular
+spacing, one-way streets, or per-approach lane counts), and demand on larger grids is
+uncalibrated. Python/SUMO versions are not locked.
 High-demand runs can produce large diagnostic files.

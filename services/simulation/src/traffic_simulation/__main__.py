@@ -12,7 +12,7 @@ from .scenario import available_scenarios, load_scenario
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Three-intersection SUMO corridor")
+    parser = argparse.ArgumentParser(description="SUMO simulation of a code-generated signalized network")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--scenario", choices=available_scenarios(), default=None,
                         help="Registered scenario name (default: medium)")

@@ -12,7 +12,7 @@ dependencies = ["traci>=1.20,<2", "jsonschema[format]>=4.23,<5", "pyyaml>=6,<7"]
 traffic-simulation = "traffic_simulation.__main__:main"
 
 [tool.setuptools.package-data]
-traffic_simulation = ["network/*.xml", "scenarios/*.yaml"]
+traffic_simulation = ["scenarios/*.yaml"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
