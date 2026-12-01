@@ -5,10 +5,13 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import yaml
+
 from traffic_simulation.backend import TraCIBackend, binary
 from traffic_simulation.controllers import (
     Controller, ControllerConfig, FixedTimeController, GreenDurationCommand, SignalState, Snapshot,
     create_controller, is_green_state, validate_commands)
+from traffic_simulation.network import NetworkSpec
 from traffic_simulation.observations import validator
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import (
@@ -26,7 +29,7 @@ class ScenarioConfigTests(unittest.TestCase):
         self.assertEqual(demand, {"low": 180, "medium": 600, "high": 1200})
         config = load_scenario("medium")
         self.assertEqual((config.scenario_id, config.network, config.seed, config.duration, config.step_length,
-                          config.time_to_teleport), ("medium", "corridor-3", 42, 600, 1, -1))
+                          config.time_to_teleport), ("medium", NetworkSpec(), 42, 600, 1, -1))
         self.assertEqual(config.controller, ControllerConfig("fixed_time", 5, 5, 60))
         self.assertEqual(len(config.source_sha256), 64)
 
@@ -68,7 +71,12 @@ class ScenarioConfigTests(unittest.TestCase):
             "missing seed": MEDIUM.replace("seed: 42\n", ""),
             "missing controller type": MEDIUM.replace("  type: fixed_time\n", ""),
             "wrong format": MEDIUM.replace("traffic-ai/scenario@1\nid", "traffic-ai/scenario@2\nid"),
-            "bad network": MEDIUM.replace("network: corridor-3", "network: grid-10"),
+            "network as a string": yaml.safe_dump(yaml.safe_load(MEDIUM) | {"network": "corridor-3"}),
+            "unknown generator": MEDIUM.replace("generator: grid", "generator: osm"),
+            "unknown network key": MEDIUM.replace("  rows: 1\n", "  rows: 1\n  diagonal: true\n"),
+            "missing columns": MEDIUM.replace("  columns: 3", "  #columns: 3"),
+            "zero rows": MEDIUM.replace("  rows: 1\n", "  rows: 0\n"),
+            "fractional lanes": MEDIUM.replace("lanes_per_direction: 1", "lanes_per_direction: 1.5"),
             "not a mapping": "- 1\n- 2\n",
         }
         for label, text in cases.items():

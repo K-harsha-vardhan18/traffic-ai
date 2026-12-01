@@ -2,7 +2,16 @@
 format: traffic-ai/scenario@1
 id: medium
 description: "Moderate demand on the 3-intersection corridor; already above capacity (about 18% of scheduled vehicles cannot enter within 600 s)"
-network: corridor-3
+network:
+  id: corridor-3                     # label recorded with each run
+  generator: grid                    # networks are generated from code, never hand-drawn
+  rows: 1
+  columns: 3                         # 1 x 3 = the 3-intersection corridor
+  spacing_m: 300                     # optional from here down (these are the defaults)
+  arm_length_m: 250
+  boundary_length_m: 300
+  lanes_per_direction: 1
+  speed_mps: 13.89
 demand:
   vehicles_per_hour_per_entry: 600   # seeded exponential arrivals at each of 8 entries
 seed: 42

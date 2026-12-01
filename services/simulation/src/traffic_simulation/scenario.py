@@ -1,4 +1,4 @@
-"""YAML scenario configs and deterministic corridor demand; no SUMO import needed.
+"""YAML scenario configs and deterministic demand; no SUMO import needed.
 
 Every simulation is driven by a scenario config: network, demand, seed,
 duration, step length, teleport setting and controller. Named scenarios live in
@@ -15,16 +15,17 @@ import random
 import xml.etree.ElementTree as ET
 
 from .controllers import CONTROLLERS, ControllerConfig
+from .network import NetworkSpec, route_choices
 
 FORMAT = "traffic-ai/scenario@1"
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
-NETWORKS = {"corridor-3"}
+GENERATORS = {"grid"}
 
 
 @dataclass(frozen=True)
 class Config:
     scenario_id: str = "medium"
-    network: str = "corridor-3"
+    network: NetworkSpec = field(default_factory=NetworkSpec)
     demand_vph: float = 600            # vehicles/hour per external entry
     duration: float = 600
     seed: int = 42
@@ -39,8 +40,8 @@ class Config:
     def __post_init__(self):
         if not isinstance(self.scenario_id, str) or not self.scenario_id:
             raise ValueError("scenario_id must be a non-empty string")
-        if self.network not in NETWORKS:
-            raise ValueError(f"network must be one of {sorted(NETWORKS)}")
+        if not isinstance(self.network, NetworkSpec):
+            raise ValueError("network must be a NetworkSpec")
         if not _finite_positive(self.demand_vph):
             raise ValueError("demand vehicles_per_hour_per_entry must be a positive number")
         if not all(_finite_positive(x) for x in (self.duration, self.step_length)):
@@ -80,6 +81,9 @@ _TOP_KEYS = {"format", "id", "description", "network", "demand", "seed", "durati
              "step_length_s", "time_to_teleport_s", "controller"}
 _REQUIRED = {"format", "id", "network", "demand", "seed", "duration_s", "step_length_s", "controller"}
 _DEMAND_KEYS = {"vehicles_per_hour_per_entry"}
+_NETWORK_KEYS = {"id", "generator", "rows", "columns", "spacing_m", "arm_length_m",
+                 "boundary_length_m", "lanes_per_direction", "speed_mps"}
+_NETWORK_REQUIRED = {"id", "generator", "rows", "columns"}
 _CONTROLLER_KEYS = {"type", "interval_s", "min_green_s", "max_green_s"}
 
 
@@ -103,11 +107,15 @@ def parse_scenario(text: str, expected_id: str | None = None) -> Config:
         raise ValueError(f"unsupported scenario format {data['format']!r}; expected {FORMAT!r}")
     if expected_id is not None and data["id"] != expected_id:
         raise ValueError(f"scenario id {data['id']!r} does not match file name {expected_id!r}")
+    _check_keys("network", data["network"], _NETWORK_KEYS, _NETWORK_REQUIRED)
+    network = dict(data["network"])
+    if network.pop("generator") not in GENERATORS:
+        raise ValueError(f"network generator must be one of {sorted(GENERATORS)}")
     _check_keys("demand", data["demand"], _DEMAND_KEYS, _DEMAND_KEYS)
     _check_keys("controller", data["controller"], _CONTROLLER_KEYS, {"type"})
     return Config(
         scenario_id=data["id"],
-        network=data["network"],
+        network=NetworkSpec(**network),
         demand_vph=data["demand"]["vehicles_per_hour_per_entry"],
         duration=data["duration_s"],
         seed=data["seed"],
@@ -140,22 +148,9 @@ def load_scenario(name: str | None = None, path: Path | None = None, **overrides
     return replace(config, **overrides)
 
 
-def route_choices():
-    routes = [("W_J1", "J1_J2", "J2_J3", "J3_E"),
-              ("E_J3", "J3_J2", "J2_J1", "J1_W")]
-    for i in range(1, 4):
-        j = f"J{i}"
-        for source, opposite in ((f"N{i}", f"S{i}"), (f"S{i}", f"N{i}")):
-            routes.append((f"{source}_{j}", f"{j}_{opposite}"))
-            east = tuple(f"J{k}_J{k+1}" for k in range(i, 3)) + ("J3_E",)
-            west = tuple(f"J{k}_J{k-1}" for k in range(i, 1, -1)) + ("J1_W",)
-            routes.extend([(f"{source}_{j}",) + east, (f"{source}_{j}",) + west])
-    return routes
-
-
 def write_routes(config: Config, path: Path):
     rng = random.Random(config.seed)
-    choices = route_choices()
+    choices = route_choices(config.network)
     entries = {}
     for route in choices:
         entries.setdefault(route[0], []).append(route)

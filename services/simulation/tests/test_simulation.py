@@ -13,7 +13,8 @@ from traffic_simulation.observations import observation, validator
 from traffic_simulation.runner import Runner
 from traffic_simulation.controllers import (ControllerConfig, FixedTimeController, GreenDurationCommand,
     SignalState, Snapshot, Controller, is_green_state, validate_commands)
-from traffic_simulation.scenario import Config, available_scenarios, load_scenario, parse_scenario, route_choices, write_routes
+from traffic_simulation.network import NetworkSpec, route_choices, write_plain_xml
+from traffic_simulation.scenario import Config, available_scenarios, load_scenario, parse_scenario, write_routes
 
 RUN = "00000000-0000-4000-8000-000000000001"
 HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
@@ -64,11 +65,12 @@ class ScenarioTests(unittest.TestCase):
             self.assertEqual(counts, sorted(set(counts)))
 
     def test_network_and_route_connectivity(self):
-        network = Path(__file__).resolve().parents[1] / "src/traffic_simulation/network"
-        nodes = ET.parse(network / "corridor.nod.xml").getroot()
+        with tempfile.TemporaryDirectory() as d:
+            nod, edg = write_plain_xml(NetworkSpec(), Path(d))
+            nodes = ET.parse(nod).getroot()
+            edges = {e.get("id"): e.attrib for e in ET.parse(edg).getroot()}
         self.assertEqual({n.get("id") for n in nodes if n.get("type") == "traffic_light"}, {"J1", "J2", "J3"})
-        edges = {e.get("id"): e.attrib for e in ET.parse(network / "corridor.edg.xml").getroot()}
-        for route in route_choices():
+        for route in route_choices(NetworkSpec()):
             for a, b in zip(route, route[1:]):
                 self.assertEqual(edges[a]["to"], edges[b]["from"])
                 self.assertNotEqual(edges[a]["from"], edges[b]["to"])

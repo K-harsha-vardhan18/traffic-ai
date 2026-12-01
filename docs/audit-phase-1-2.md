@@ -117,6 +117,14 @@ rejected. Registered `medium` reproduces the audit run exactly, and its demand f
 byte-identical. 92 Python tests and 5 Node contract tests pass. Still open: a code-generated
 network, a pinned SUMO version, and steps 6 and 8.
 
+## Follow-up — code-generated networks (branch `feature/network-generator`)
+
+The step 2 rule gap "hand-written network" is closed (docs/decisions/0003). One grid
+generator builds every network. Its 1 x 3 output is byte-identical to the original
+corridor XML, and the compiled network, demand and observations of `medium` match the audit run.
+A 3 x 4 grid (12 signals, 48 lanes) runs in real SUMO with vehicles at every junction.
+99 Python tests and 5 Node contract tests pass. Still open: a pinned SUMO version, and steps 6 and 8.
+
 ## Suggested order before Phase 3
 1. Review and commit the ingestion worktree, then merge the branches so one checkout has steps 1-7.
 2. Fix the quick gaps: query truncation and a "last N seconds" query (step 7);
