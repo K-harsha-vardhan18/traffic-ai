@@ -1,0 +1,172 @@
+"""Live ingestion: JSONL tailing (no database) and follow_run (PostgreSQL)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import threading
+import time
+from uuid import uuid4
+
+import pytest
+
+from traffic_ingestion.errors import IngestionError, JsonlError
+from traffic_ingestion.follow import JsonlTail, follow_run
+from traffic_ingestion.repository import get_run, get_run_metadata, query_observations
+
+RUN = "00000000-0000-4000-8000-0000000000aa"
+
+
+# ---------------------------------------------------------------- JsonlTail
+
+def test_tail_returns_only_complete_lines(tmp_path):
+    path = tmp_path / "observations.jsonl"
+    tail = JsonlTail(path)
+    assert tail.read_new() == []                     # file not created yet
+    path.write_bytes(b'{"a": 1}\n{"b": ')
+    assert tail.read_new() == [{"a": 1}]
+    assert tail.has_partial_line
+    with path.open("ab") as handle:
+        handle.write(b'2}\n\n{"c": 3}\n')
+    assert tail.read_new() == [{"b": 2}, {"c": 3}]
+    assert not tail.has_partial_line
+    assert tail.read_new() == []
+
+
+def test_tail_rejects_bad_lines(tmp_path):
+    path = tmp_path / "observations.jsonl"
+    path.write_bytes(b'{"a": 1}\nnot json\n')
+    with pytest.raises(JsonlError, match=":2: invalid JSON"):
+        JsonlTail(path).read_new()
+    path.write_bytes(b"[1, 2]\n")
+    with pytest.raises(JsonlError, match="JSON object"):
+        JsonlTail(path).read_new()
+    path.write_bytes(b"\xff\xfe\n")
+    with pytest.raises(JsonlError, match="UTF-8"):
+        JsonlTail(path).read_new()
+
+
+# ---------------------------------------------------------------- follow_run
+
+def write_json(path: Path, value) -> None:
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(value), encoding="utf-8")
+    temporary.replace(path)
+
+
+def metadata(duration=10):
+    return {"run_id": RUN, "config": {"scenario_id": "test", "seed": 1, "duration": duration,
+                                      "step_length": 1}}
+
+
+def rows_for(make_observation, t):
+    return [make_observation(run_id=RUN, observation_id=str(uuid4()), lane_id=lane,
+                             simulation_time_s=float(t))
+            for lane in ("W_J1_0", "N1_J1_0")]
+
+
+def fake_simulation(run_dir: Path, make_observation, steps=10, delay=0.02, status="completed",
+                    seen_before_summary=None):
+    """Write a run directory the way traffic_simulation does, step by step."""
+    run_dir.mkdir()
+    write_json(run_dir / "metadata.json", metadata(steps))
+    with (run_dir / "observations.jsonl").open("w", encoding="utf-8") as handle:
+        for t in range(1, steps + 1):
+            for row in rows_for(make_observation, t):
+                handle.write(json.dumps(row) + "\n")
+            handle.flush()
+            time.sleep(delay)
+    if seen_before_summary is not None:
+        seen_before_summary.wait(timeout=10)
+    write_json(run_dir / "summary.json", {"run_id": RUN, "status": status, "error": None})
+
+
+def test_rows_are_committed_while_the_run_is_still_writing(db, tmp_path, make_observation):
+    run_dir = tmp_path / "run"
+    first_batch_committed = threading.Event()
+    writer = threading.Thread(target=fake_simulation, args=(run_dir, make_observation),
+                              kwargs={"seen_before_summary": first_batch_committed})
+    writer.start()
+    batches_before_summary = []
+
+    def on_batch(progress):
+        if not (run_dir / "summary.json").exists():
+            batches_before_summary.append(progress.inserted)
+            first_batch_committed.set()
+
+    progress = follow_run(db, run_dir, poll_interval_s=0.01, start_timeout_s=10, on_batch=on_batch)
+    writer.join()
+
+    assert batches_before_summary and batches_before_summary[0] > 0
+    assert (progress.status, progress.inserted, progress.duplicates) == ("completed", 20, 0)
+    assert progress.latest_simulation_time_s == 10.0
+    assert len(query_observations(db, RUN, limit=100)) == 20
+    assert get_run(db, RUN)["status"] == "completed"
+    stored = get_run_metadata(db, RUN)
+    assert stored["payload"]["summary"]["status"] == "completed"
+
+
+def test_refollowing_a_finished_run_is_idempotent(db, tmp_path, make_observation):
+    run_dir = tmp_path / "run"
+    fake_simulation(run_dir, make_observation, delay=0)
+    first = follow_run(db, run_dir, poll_interval_s=0.01)
+    again = follow_run(db, run_dir, poll_interval_s=0.01)
+    assert (first.inserted, again.inserted, again.duplicates) == (20, 0, 20)
+    assert again.status == "completed"
+
+
+def test_small_batches_and_cancelled_status(db, tmp_path, make_observation):
+    run_dir = tmp_path / "run"
+    fake_simulation(run_dir, make_observation, delay=0, status="cancelled")
+    progress = follow_run(db, run_dir, poll_interval_s=0.01, batch_size=3)
+    assert progress.batches == 7          # 20 rows in batches of 3
+    assert progress.status == "cancelled"
+    assert get_run(db, RUN)["status"] == "cancelled"
+
+
+def test_stalled_run_is_marked_failed(db, tmp_path, make_observation):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_json(run_dir / "metadata.json", metadata())
+    (run_dir / "observations.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows_for(make_observation, 1)), encoding="utf-8")
+    now = [0.0]
+
+    def fake_sleep(seconds):
+        now[0] += seconds
+
+    with pytest.raises(IngestionError, match="marked failed"):
+        follow_run(db, run_dir, poll_interval_s=5, idle_timeout_s=30,
+                   sleep=fake_sleep, clock=lambda: now[0])
+    assert get_run(db, RUN)["status"] == "failed"
+    assert len(query_observations(db, RUN)) == 2       # rows before the stall are kept
+
+
+def test_run_that_never_started(db, tmp_path):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_json(run_dir / "summary.json", {"run_id": RUN, "status": "failed", "error": "netconvert missing"})
+    with pytest.raises(IngestionError, match="netconvert missing"):
+        follow_run(db, run_dir, poll_interval_s=0.01)
+    assert get_run(db, RUN) is None
+
+
+def test_start_timeout(db, tmp_path):
+    now = [0.0]
+    with pytest.raises(IngestionError, match="no metadata.json"):
+        follow_run(db, tmp_path, poll_interval_s=1, start_timeout_s=3,
+                   sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0])
+
+
+def test_invalid_observation_rolls_back_batch(db, tmp_path, make_observation):
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    write_json(run_dir / "metadata.json", metadata())
+    good, bad = rows_for(make_observation, 1)
+    bad["queue_length_vehicles"] = bad["vehicle_count"] + 1
+    (run_dir / "observations.jsonl").write_text(json.dumps(good) + "\n" + json.dumps(bad) + "\n",
+                                               encoding="utf-8")
+    write_json(run_dir / "summary.json", {"run_id": RUN, "status": "completed", "error": None})
+    with pytest.raises(IngestionError):
+        follow_run(db, run_dir, poll_interval_s=0.01)
+    assert query_observations(db, RUN) == []
+    assert get_run(db, RUN)["status"] == "running"

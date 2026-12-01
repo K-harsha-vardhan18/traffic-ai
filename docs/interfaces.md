@@ -7,7 +7,7 @@ not database readiness. All other endpoints and transports below are proposed.
 | --- | --- | --- |
 | UI → API | POST /v1/runs | SimulationRun with status=created; 201 after persistence |
 | UI → API → Simulation | POST /v1/runs/{run_id}/commands | SimulationCommand; 202 after acceptance |
-| Simulation → Ingestion | UTF-8 JSONL, one observation per line | TrafficObservation |
+| Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
 | Ingestion → Forecasting | Validated persisted observation query | TrafficObservation records |
 | Forecasting → Optimization / API | Validated JSON artifact initially | TrafficForecast |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
@@ -22,6 +22,11 @@ An accepted command is not a completed run. Repeating an identical command_id is
 The path and body run_id must match. A start command references an existing created run;
 stop requests cancellation of a running run. Terminal runs cannot restart under the same ID.
 Proposed lifecycle: created → running → completed/failed/cancelled.
+
+Live boundary (implemented): the simulation writes `metadata.json` atomically once SUMO
+starts, appends and flushes `observations.jsonl` every step, and writes `summary.json`
+atomically only after closing the observation file. `traffic-ingestion follow` relies on
+this order to ingest during the run without blocking the simulation.
 
 ## Measurement semantics
 TrafficObservation describes one incoming lane at simulation_time_s. vehicle_count counts

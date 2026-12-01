@@ -13,9 +13,9 @@ apps/api/ (FastAPI) · apps/frontend/ (React + TS + Tailwind) · services/simula
 
 ## Status
 Audited 2026-12-01 (details: `docs/audit-phase-1-2.md`):
-- Done: 1, 2, 3, 4, 5, 7. Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Networks are code-generated grids (decision 0003; 1x3 corridor byte-identical to the old XML, 3x4 runs in tests). Still open rule: SUMO not pinned.
-- Not met: 6 (post-run file import only, not during a simulation), 8 (compose has only PostgreSQL; no backend/SUMO containers, no CI).
-- Branches: `integration/phase-1-2` has steps 1-7, the step 4/5/7 fixes, scenarios + Controller, and the grid generator (99 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
+- Done: 1, 2, 3, 4, 5, 6, 7. Step 6: `traffic-ingestion follow` ingests a run live in its own process (rows visible in PostgreSQL while SUMO runs). Teleports/collisions are tracked (step 4). YAML scenario configs and the `Controller` interface exist (decision 0002; only `fixed_time` is registered). Networks are code-generated grids (decision 0003; 1x3 corridor byte-identical to the old XML, 3x4 runs in tests). Still open rule: SUMO not pinned.
+- Not met: 8 (compose has only PostgreSQL; no backend/SUMO containers, no CI).
+- Branches: `integration/phase-1-2` has steps 1-7, the step 4/5/7 fixes, scenarios + Controller, and the grid generator; `feature/live-ingestion` adds live ingestion (109 Python + 5 Node contract tests pass with real SUMO and PostgreSQL). Base: `foundation/bootstrap`.
 Next: fix the Phase 1-2 gaps, then Phase 3.
 Update this section when a step is verified done.
 
@@ -34,4 +34,13 @@ Update this section when a step is verified done.
 - Be honest in results: report scenarios where predictive control does not win.
 
 ## Commands
-(Fill in as they're established: start services, run simulation, run tests, run benchmark.)
+PowerShell, from the repository root; `.venv` is standard CPython 3.12 with the API, simulation and
+ingestion packages installed editable. SUMO 1.28.0 must be on PATH (or set SUMO_HOME).
+- Install: `.venv\Scripts\python.exe -m pip install -e ".[dev]" -e apps/api -e services/simulation -e "services/ingestion[test]" traci==1.28.0`
+- Start PostgreSQL (Docker): `docker compose --env-file .env -f infrastructure/compose.yaml up -d postgres`
+- Migrate: `.venv\Scripts\python.exe -m database.migrate` (uses `DATABASE_URL`)
+- Run a simulation: `.venv\Scripts\python.exe -m traffic_simulation --scenario medium --output artifacts/<new-dir>`
+- Ingest it live (separate terminal): `.venv\Scripts\python.exe -m traffic_ingestion follow --run-dir artifacts/<same-dir>`
+- Query the last 5 minutes: `.venv\Scripts\python.exe -m traffic_ingestion recent --run-id <uuid> --seconds 300`
+- Tests: `.venv\Scripts\python.exe -m pytest tests services/simulation/tests services/ingestion/tests -ra` (set `TEST_DATABASE_URL` for DB tests; without it they skip), plus `npm.cmd run test:contracts`
+- Benchmark: not built yet (plan step 28).

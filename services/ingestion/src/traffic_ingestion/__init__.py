@@ -15,6 +15,7 @@ from .errors import (
     RunConflictError,
     UnknownRunError,
 )
+from .follow import FollowProgress, JsonlTail, follow_run
 from .jsonl import read_jsonl
 from .repository import (
     IngestResult,
@@ -46,10 +47,12 @@ __all__ = [
     "BatchValidationError",
     "ContractValidationError",
     "DomainValidationError",
+    "FollowProgress",
     "IngestResult",
     "IngestionError",
     "InvalidRunStatusTransition",
     "JsonlError",
+    "JsonlTail",
     "ObservationConflictError",
     "RunConflictError",
     "RunRegistration",
@@ -57,6 +60,7 @@ __all__ = [
     "ValidatedBatch",
     "connect",
     "dedupe_validated_observations",
+    "follow_run",
     "get_run",
     "get_run_metadata",
     "ingest_jsonl",

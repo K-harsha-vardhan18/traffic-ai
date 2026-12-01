@@ -1,6 +1,7 @@
 import argparse
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -9,6 +10,13 @@ from .controllers import CONTROLLERS
 from .observations import validator
 from .runner import Runner
 from .scenario import available_scenarios, load_scenario
+
+
+def write_json_atomic(path: Path, value) -> None:
+    """Write JSON to a temporary file, then rename, so readers never see a partial file."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def main(argv=None):
@@ -39,25 +47,32 @@ def main(argv=None):
         directory = args.output.resolve()
         directory.mkdir(parents=True, exist_ok=False)
         backend = TraCIBackend(directory)
-        with (directory / "observations.jsonl").open("w", encoding="utf-8") as observations, (directory / "diagnostics.jsonl").open("w", encoding="utf-8") as diagnostics:
-            runner = Runner(config, backend, validate,
-                            lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
-                            lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"))
-            try:
-                runner.start()
-                (directory / "metadata.json").write_text(json.dumps({"config": asdict(config), "run_id": runner.run_id, **backend.metadata}, indent=2), encoding="utf-8")
-                while runner.state == "running":
-                    runner.step()
-                    if runner.steps % 100 == 0:
-                        print(f"Simulation {runner.time:g}/{config.duration:g}s", file=sys.stderr)
-            except KeyboardInterrupt:
-                runner.stop()
-            except BaseException as exc:
-                if runner.state != "failed":
-                    runner._fail(exc)
-                raise
-            finally:
-                (directory / "summary.json").write_text(json.dumps(runner.summary(), indent=2), encoding="utf-8")
+        try:
+            with (directory / "observations.jsonl").open("w", encoding="utf-8") as observations, (directory / "diagnostics.jsonl").open("w", encoding="utf-8") as diagnostics:
+                runner = Runner(config, backend, validate,
+                                lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
+                                lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"))
+                try:
+                    runner.start()
+                    write_json_atomic(directory / "metadata.json",
+                                      {"config": asdict(config), "run_id": runner.run_id, **backend.metadata})
+                    while runner.state == "running":
+                        runner.step()
+                        # Flush every step so a live follower (traffic-ingestion follow) sees rows promptly.
+                        observations.flush()
+                        if runner.steps % 100 == 0:
+                            print(f"Simulation {runner.time:g}/{config.duration:g}s", file=sys.stderr)
+                except KeyboardInterrupt:
+                    runner.stop()
+                except BaseException as exc:
+                    if runner.state != "failed":
+                        runner._fail(exc)
+                    raise
+        finally:
+            # Written only after observations.jsonl is closed: its presence tells a
+            # follower that no more observation lines will be appended.
+            if runner is not None:
+                write_json_atomic(directory / "summary.json", runner.summary())
         print(json.dumps(runner.summary(), indent=2))
         return 0 if runner.state == "completed" else 130
     except Exception as exc:

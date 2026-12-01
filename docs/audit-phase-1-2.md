@@ -125,6 +125,15 @@ corridor XML, and the compiled network, demand and observations of `medium` matc
 A 3 x 4 grid (12 signals, 48 lanes) runs in real SUMO with vehicles at every junction.
 99 Python tests and 5 Node contract tests pass. Still open: a pinned SUMO version, and steps 6 and 8.
 
+## Follow-up — live ingestion (branch `feature/live-ingestion`)
+
+**Step 6 is now Done.** `traffic-ingestion follow` runs in its own process, tails the run
+directory, and commits validated batches during the run. Demo (high scenario): an independent
+`psql` query saw 108 → 696 → 1,404 → 2,064 → 2,520 rows with status `running` while SUMO was still
+running. Both processes then exited 0, with 7,200 rows and status `completed`. A real-SUMO root
+test asserts rows are in PostgreSQL before the simulation ends. A stalled run is marked failed.
+109 Python tests and 5 Node contract tests pass. Still open: step 8 (Compose, CI) and a pinned SUMO version.
+
 ## Suggested order before Phase 3
 1. Review and commit the ingestion worktree, then merge the branches so one checkout has steps 1-7.
 2. Fix the quick gaps: query truncation and a "last N seconds" query (step 7);
