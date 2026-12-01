@@ -59,6 +59,10 @@ services:
     profiles: ["sim"]
     build: *worker-build
     image: traffic-ai/worker:local
+    # Entrypoint (not command), so `run simulate --duration 60` passes the
+    # arguments through to traffic_simulation instead of replacing the program.
+    entrypoint: ["simulate-and-ingest"]
+    command: []
     environment:
       <<: *database-url
       SCENARIO: ${SCENARIO:-medium}
