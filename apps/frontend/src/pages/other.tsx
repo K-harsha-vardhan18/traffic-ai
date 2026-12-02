@@ -1,24 +1,6 @@
 import { Link } from 'react-router';
 import { Card, ComingSoon, StatusBadge, formatClock } from '../components/ui';
-import { intersectionIds, placeholder } from '../data/placeholder';
-
-export function Network() {
-  // Links between junctions come from lane ids such as "J1_J2_0" (from J1 to J2).
-  const links = [...new Set(placeholder.observations
-    .map((o) => o.lane_id.split('_'))
-    .filter(([from, to]) => /^J\d+$/.test(from) && /^J\d+$/.test(to))
-    .map(([from, to]) => [from, to].sort().join(' ↔ ')))].sort();
-  return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-semibold">Network</h1>
-      <ComingSoon step="Plan step 11" title="Road network view">
-        Intersections and roads will be drawn here from the generated network. For now, the
-        placeholder corridor has {intersectionIds.length} signalized intersections
-        ({intersectionIds.join(', ')}) connected by {links.join(', ')}.
-      </ComingSoon>
-    </div>
-  );
-}
+import { placeholder } from '../data/placeholder';
 
 export function Runs() {
   return (

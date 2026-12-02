@@ -42,3 +42,13 @@ test('UI-only shapes are consistent with the observations', () => {
     for (const id of intersections) assert.ok(Number.isInteger(point[id]) && point[id] >= 0, `${id} at ${point.simulation_time_s}`);
   }
 });
+
+test('every placeholder lane is drawn on the corridor map, ending at its intersection', () => {
+  const corridor = read('../apps/frontend/src/data/networks/corridor-3.json');
+  const laneEnds = new Map(corridor.edges.flatMap((edge) => edge.lanes.map((lane) => [lane, edge.to])));
+  for (const observation of data.observations) {
+    assert.equal(laneEnds.get(observation.lane_id), observation.intersection_id, observation.lane_id);
+  }
+  const signals = corridor.nodes.filter((node) => node.kind === 'signal').map((node) => node.id).sort();
+  assert.deepEqual(signals, ['J1', 'J2', 'J3']);
+});
