@@ -63,6 +63,8 @@ FROM worker AS test
 USER root
 COPY pyproject.toml ./
 COPY apps/api apps/api
+# Dashboard network layouts: tests/test_network_layouts.py checks them against the generator.
+COPY apps/frontend/src/data/networks apps/frontend/src/data/networks
 COPY tests tests
 RUN pip install -c constraints.txt -e ".[dev]" -e apps/api -e "services/ingestion[test]"
 USER app
