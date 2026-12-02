@@ -11,8 +11,16 @@ npm.cmd run check:frontend    # TypeScript
 npm.cmd run build:frontend    # production build in apps/frontend/dist
 ```
 
-## Status: dashboard shell (plan step 10)
-Pages: Overview, Network, Runs, Analytics (plus a not-found page). Everything shown is
+## Status: dashboard shell (step 10) and network view (step 11)
+Pages: Overview, Network, Runs, Analytics (plus a not-found page).
+
+The Network page draws the road network in SVG (`src/components/NetworkMap.tsx`) from layouts
+written by the simulation's generator (`src/data/networks/*.json`; see
+`services/simulation/README.md`). One line per direction on each road, incoming lanes coloured
+by queue; click or press Enter on an intersection for its details. The same component draws the
+3-intersection corridor and a 3 x 4 grid preview.
+
+Placeholder data: Everything shown is
 **synthetic placeholder data** from `src/data/placeholder.json`, flagged in the header.
 
 - `run`, `recentRuns` and `observations` follow the shared contracts (SimulationRun 1.1.0,
@@ -23,5 +31,5 @@ Pages: Overview, Network, Runs, Analytics (plus a not-found page). Everything sh
   (step 12).
 - `src/contracts.ts` mirrors the schemas by hand; the schemas stay authoritative.
 
-Next: the road network view (step 11), live WebSocket updates (step 12) and run controls
-(step 13), which will use the API's run endpoints.
+Next: live WebSocket updates (step 12) and run controls (step 13), which will use the API's
+run endpoints.

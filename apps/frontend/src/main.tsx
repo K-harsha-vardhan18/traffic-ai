@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router';
 import { Layout } from './components/Layout';
 import { Overview } from './pages/Overview';
-import { Analytics, Network, NotFound, Runs } from './pages/other';
+import { Network } from './pages/Network';
+import { Analytics, NotFound, Runs } from './pages/other';
 import './index.css';
 
 const router = createBrowserRouter([
