@@ -1,0 +1,257 @@
+{
+  "format": "traffic-ai/network-layout@1",
+  "network_id": "corridor-3",
+  "rows": 1,
+  "columns": 3,
+  "lanes_per_direction": 1,
+  "nodes": [
+    {
+      "id": "W",
+      "x": -300,
+      "y": 0,
+      "kind": "boundary"
+    },
+    {
+      "id": "J1",
+      "x": 0,
+      "y": 0,
+      "kind": "signal"
+    },
+    {
+      "id": "J2",
+      "x": 300,
+      "y": 0,
+      "kind": "signal"
+    },
+    {
+      "id": "J3",
+      "x": 600,
+      "y": 0,
+      "kind": "signal"
+    },
+    {
+      "id": "E",
+      "x": 900,
+      "y": 0,
+      "kind": "boundary"
+    },
+    {
+      "id": "N1",
+      "x": 0,
+      "y": 250,
+      "kind": "boundary"
+    },
+    {
+      "id": "S1",
+      "x": 0,
+      "y": -250,
+      "kind": "boundary"
+    },
+    {
+      "id": "N2",
+      "x": 300,
+      "y": 250,
+      "kind": "boundary"
+    },
+    {
+      "id": "S2",
+      "x": 300,
+      "y": -250,
+      "kind": "boundary"
+    },
+    {
+      "id": "N3",
+      "x": 600,
+      "y": 250,
+      "kind": "boundary"
+    },
+    {
+      "id": "S3",
+      "x": 600,
+      "y": -250,
+      "kind": "boundary"
+    }
+  ],
+  "edges": [
+    {
+      "id": "W_J1",
+      "from": "W",
+      "to": "J1",
+      "length_m": 300.0,
+      "lanes": [
+        "W_J1_0"
+      ]
+    },
+    {
+      "id": "J1_W",
+      "from": "J1",
+      "to": "W",
+      "length_m": 300.0,
+      "lanes": [
+        "J1_W_0"
+      ]
+    },
+    {
+      "id": "J1_J2",
+      "from": "J1",
+      "to": "J2",
+      "length_m": 300.0,
+      "lanes": [
+        "J1_J2_0"
+      ]
+    },
+    {
+      "id": "J2_J1",
+      "from": "J2",
+      "to": "J1",
+      "length_m": 300.0,
+      "lanes": [
+        "J2_J1_0"
+      ]
+    },
+    {
+      "id": "J2_J3",
+      "from": "J2",
+      "to": "J3",
+      "length_m": 300.0,
+      "lanes": [
+        "J2_J3_0"
+      ]
+    },
+    {
+      "id": "J3_J2",
+      "from": "J3",
+      "to": "J2",
+      "length_m": 300.0,
+      "lanes": [
+        "J3_J2_0"
+      ]
+    },
+    {
+      "id": "J3_E",
+      "from": "J3",
+      "to": "E",
+      "length_m": 300.0,
+      "lanes": [
+        "J3_E_0"
+      ]
+    },
+    {
+      "id": "E_J3",
+      "from": "E",
+      "to": "J3",
+      "length_m": 300.0,
+      "lanes": [
+        "E_J3_0"
+      ]
+    },
+    {
+      "id": "J1_N1",
+      "from": "J1",
+      "to": "N1",
+      "length_m": 250.0,
+      "lanes": [
+        "J1_N1_0"
+      ]
+    },
+    {
+      "id": "N1_J1",
+      "from": "N1",
+      "to": "J1",
+      "length_m": 250.0,
+      "lanes": [
+        "N1_J1_0"
+      ]
+    },
+    {
+      "id": "J1_S1",
+      "from": "J1",
+      "to": "S1",
+      "length_m": 250.0,
+      "lanes": [
+        "J1_S1_0"
+      ]
+    },
+    {
+      "id": "S1_J1",
+      "from": "S1",
+      "to": "J1",
+      "length_m": 250.0,
+      "lanes": [
+        "S1_J1_0"
+      ]
+    },
+    {
+      "id": "J2_N2",
+      "from": "J2",
+      "to": "N2",
+      "length_m": 250.0,
+      "lanes": [
+        "J2_N2_0"
+      ]
+    },
+    {
+      "id": "N2_J2",
+      "from": "N2",
+      "to": "J2",
+      "length_m": 250.0,
+      "lanes": [
+        "N2_J2_0"
+      ]
+    },
+    {
+      "id": "J2_S2",
+      "from": "J2",
+      "to": "S2",
+      "length_m": 250.0,
+      "lanes": [
+        "J2_S2_0"
+      ]
+    },
+    {
+      "id": "S2_J2",
+      "from": "S2",
+      "to": "J2",
+      "length_m": 250.0,
+      "lanes": [
+        "S2_J2_0"
+      ]
+    },
+    {
+      "id": "J3_N3",
+      "from": "J3",
+      "to": "N3",
+      "length_m": 250.0,
+      "lanes": [
+        "J3_N3_0"
+      ]
+    },
+    {
+      "id": "N3_J3",
+      "from": "N3",
+      "to": "J3",
+      "length_m": 250.0,
+      "lanes": [
+        "N3_J3_0"
+      ]
+    },
+    {
+      "id": "J3_S3",
+      "from": "J3",
+      "to": "S3",
+      "length_m": 250.0,
+      "lanes": [
+        "J3_S3_0"
+      ]
+    },
+    {
+      "id": "S3_J3",
+      "from": "S3",
+      "to": "J3",
+      "length_m": 250.0,
+      "lanes": [
+        "S3_J3_0"
+      ]
+    }
+  ]
+}

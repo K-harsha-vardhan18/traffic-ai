@@ -8,7 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from traffic_simulation.backend import TraCIBackend, binary
-from traffic_simulation.network import NetworkSpec, junction_ids, route_choices, write_plain_xml
+from traffic_simulation.network import LAYOUT_FORMAT, NetworkSpec, junction_ids, layout, route_choices, write_plain_xml
 from traffic_simulation.observations import validator
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import load_scenario
@@ -92,6 +92,28 @@ class GeneratorTests(unittest.TestCase):
                 NetworkSpec(**kwargs)
 
 
+class LayoutTests(unittest.TestCase):
+    """The dashboard's drawing data comes from the same nodes and edges SUMO gets."""
+
+    def test_layout_matches_the_plain_xml(self):
+        for spec in (NetworkSpec(), NetworkSpec(id="grid-3x4", rows=3, columns=4), NetworkSpec(lanes_per_direction=2)):
+            with self.subTest(spec=spec.id), tempfile.TemporaryDirectory() as directory:
+                nod, edg = write_plain_xml(spec, Path(directory))
+                drawn = layout(spec)
+                xml_nodes = {n.get("id"): (float(n.get("x")), float(n.get("y")), n.get("type"))
+                             for n in ET.parse(nod).getroot()}
+                self.assertEqual({n["id"]: (n["x"], n["y"], "traffic_light" if n["kind"] == "signal" else "priority")
+                                  for n in drawn["nodes"]}, xml_nodes)
+                xml_edges = {e.get("id"): (e.get("from"), e.get("to"), int(e.get("numLanes")))
+                             for e in ET.parse(edg).getroot()}
+                self.assertEqual({e["id"]: (e["from"], e["to"], len(e["lanes"])) for e in drawn["edges"]}, xml_edges)
+                self.assertEqual(drawn["format"], LAYOUT_FORMAT)
+                self.assertEqual(sum(n["kind"] == "signal" for n in drawn["nodes"]), spec.junction_count)
+                for edge in drawn["edges"]:
+                    self.assertEqual(edge["lanes"], [f"{edge['id']}_{i}" for i in range(spec.lanes_per_direction)])
+                    self.assertGreater(edge["length_m"], 0)
+
+
 class SumoNetworkTests(unittest.TestCase):
     def setUp(self):
         try:
@@ -130,6 +152,16 @@ class SumoNetworkTests(unittest.TestCase):
         self.assertGreater(runner.arrived, 0)
         self.assertEqual(set(diagnostics[-1]["signals"]), set(junction_ids(spec)))
         self.assertEqual(runner.summary()["teleports_started"], 0)
+
+    def test_layout_lanes_are_the_lanes_sumo_reports(self):
+        """Every lane the runner observes is drawn on an edge that ends at its intersection."""
+        for spec in (NetworkSpec(), NetworkSpec(id="grid-3x4", rows=3, columns=4), NetworkSpec(id="c2", lanes_per_direction=2)):
+            with self.subTest(spec=spec.id):
+                runner, backend, _, _, _ = self.run_network(spec, duration=2)
+                self.assertEqual(runner.state, "completed", runner.error)
+                drawn = {lane: edge["to"] for edge in layout(spec)["edges"] for lane in edge["lanes"]}
+                for lane, intersection in backend.lanes.items():
+                    self.assertEqual(drawn.get(lane), intersection, lane)
 
     def test_multi_lane_corridor_runs(self):
         spec = NetworkSpec(id="corridor-3-2lane", lanes_per_direction=2)

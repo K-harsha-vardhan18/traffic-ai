@@ -158,3 +158,25 @@ def route_choices(spec: NetworkSpec) -> list[tuple[str, ...]]:
             routes.append(path([source] + row[c:] + [east(spec, first_row)]))
             routes.append(path([source] + row[c::-1] + [west(spec, first_row)]))
     return routes
+
+
+LAYOUT_FORMAT = "traffic-ai/network-layout@1"
+
+
+def layout(spec: NetworkSpec) -> dict:
+    """Drawing data for a generated network, from the same nodes and edges SUMO gets.
+
+    Coordinates are SUMO's (metres, y pointing north). Every directed edge lists
+    its lane ids (``{edge}_{index}``), which match TrafficObservation.lane_id.
+    """
+    nodes = [{"id": node_id, "x": x, "y": y, "kind": "signal" if kind == "traffic_light" else "boundary"}
+             for node_id, x, y, kind in _nodes(spec)]
+    where = {node["id"]: (node["x"], node["y"]) for node in nodes}
+    edges = []
+    for a, b, _priority in _edges(spec):
+        (ax, ay), (bx, by) = where[a], where[b]
+        edge_id = f"{a}_{b}"
+        edges.append({"id": edge_id, "from": a, "to": b, "length_m": round(math.hypot(bx - ax, by - ay), 3),
+                      "lanes": [f"{edge_id}_{i}" for i in range(spec.lanes_per_direction)]})
+    return {"format": LAYOUT_FORMAT, "network_id": spec.id, "rows": spec.rows, "columns": spec.columns,
+            "lanes_per_direction": spec.lanes_per_direction, "nodes": nodes, "edges": edges}

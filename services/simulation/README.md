@@ -120,6 +120,12 @@ compiles network.net.xml and generates all non-U-turn connections and static tra
 programs. The 3-intersection corridor (1 x 3) and larger grids (for example 3 x 4 = 12
 signals) use the same generator; only parameters differ.
 
+The dashboard draws networks from the same nodes and edges: `traffic_simulation.network.layout`
+returns them as JSON (`traffic-ai/network-layout@1`, SUMO coordinates, lane ids per edge), and
+`python -m traffic_simulation.layout --scenario medium --output <file>` (or `--rows 3 --columns 4`)
+writes it. The committed copies in `apps/frontend/src/data/networks/` are checked against the
+generator by `tests/test_network_layouts.py`; regenerate them after changing the generator.
+
 Naming: junctions `J1..Jn` row-major from the north-west (row 0 at y = 0, rows extend
 south); boundary nodes `N<c>`/`S<c>` per column and `W<r>`/`E<r>` per row (just `W`/`E` with
 one row); edges `<from>_<to>`; lanes SUMO's `<edge>_<index>`. East-west roads have
