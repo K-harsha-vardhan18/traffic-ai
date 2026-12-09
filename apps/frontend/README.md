@@ -27,9 +27,15 @@ Placeholder data: Everything shown is
   TrafficObservation 1.0.0). `tests/frontend-placeholder.test.mjs` (part of
   `npm.cmd run test:contracts`) validates them against the JSON Schemas, so live data can
   replace them without changing the components.
-- `signals`, `summary` and `queueHistory` are UI-only shapes until the live stream exists
-  (step 12).
+- `signals`, `summary` and `queueHistory` are UI-only shapes; live runs fill the same view.
 - `src/contracts.ts` mirrors the schemas by hand; the schemas stay authoritative.
 
-Next: live WebSocket updates (step 12) and run controls (step 13), which will use the API's
-run endpoints.
+## Live mode (step 12)
+Watch a run started through the API: paste its id into **Run id to watch live** in the header,
+or open `/?run=<run_id>`. The dashboard opens `WS /v1/runs/<run_id>/live` (decision 0007) and
+the Overview and Network pages switch to live values (header badge: Live, Run ended, or Not
+live with the reason). The dev server proxies `/v1` and the WebSocket to the API at
+`http://127.0.0.1:8000`; set `TRAFFIC_API_URL` to use another. `src/data/view.ts` maps both the
+placeholder and live updates to one view, so the components do not care which is shown.
+
+Next: run controls in the browser (step 13), using the API's run endpoints.

@@ -14,6 +14,7 @@ Install from the repository root together with the local packages it uses:
 | `POST /v1/runs` | Register a SimulationRun 1.1.0 (status `created`); 201 new, 200 identical repeat |
 | `GET /v1/runs/{run_id}` | The stored SimulationRun |
 | `POST /v1/runs/{run_id}/commands` | SimulationCommand 1.1.0: `start`, `pause`, `resume`, `stop`; 202 with the run after it |
+| `WS /v1/runs/{run_id}/live` | SimulationUpdate 1.0.0 pushed while the run is live in this process: latest snapshot on connect, at most 10 per second (latest wins), final update then close 1000; 4404 unknown run, 4409 not live (decision 0007) |
 
 Errors: 404 unknown run, 409 invalid state or reused `command_id`, 422 invalid payload,
 503 database not configured or unreachable. Interactive docs: `/docs`.

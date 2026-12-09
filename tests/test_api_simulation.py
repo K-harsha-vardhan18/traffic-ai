@@ -117,3 +117,38 @@ def test_stop_over_http_ends_sumo(api):
     summary = json.loads((api.runs_dir / run_id / "summary.json").read_text(encoding="utf-8"))
     assert summary["status"] == "cancelled"
     wait_for(lambda: api.rows(run_id) == summary["observation_count"])
+
+
+def test_live_updates_change_while_sumo_runs(api):
+    """Step 12 "Done when": WebSocket messages carry changing queues and signals during a real run."""
+    from api_helpers import command, new_run, next_message, validate_update
+
+    run = new_run(scenario_id="medium", duration_s=300, seed=42)
+    run_id = run["run_id"]
+    api.post("/v1/runs", json=run)
+    api.post(f"/v1/runs/{run_id}/commands", json=command(run_id, "start"))
+    received = []
+    with api.websocket_connect(f"/v1/runs/{run_id}/live") as ws:
+        began = time.monotonic()
+        while time.monotonic() - began < 3.0:               # about 60 simulated seconds at 20x
+            received.append(next_message(ws))
+        api.post(f"/v1/runs/{run_id}/commands", json=command(run_id, "stop"))
+        while not isinstance(received[-1], tuple):
+            received.append(next_message(ws))
+    assert received[-1] == ("closed", 1000)
+    updates = received[:-1]
+    assert updates[-1]["status"] == "cancelled"
+    running = [u for u in updates if u["status"] == "running"]
+    assert len(running) >= 10
+    assert running[-1]["simulation_time_s"] > running[0]["simulation_time_s"]
+    queues = {tuple(lane["queue_length_vehicles"] for lane in u["lanes"]) for u in running}
+    signals = {tuple(i["signal_state"] for i in u["intersections"]) for u in running}
+    assert len(queues) > 1, "queue lengths never changed"
+    assert len(signals) > 1, "signal states never changed"
+    assert all(len(u["lanes"]) == 12 and len(u["intersections"]) == 3 for u in updates)
+    recorded = {json.loads(line)["sequence"]: json.loads(line)
+                for line in (api.runs_dir / run_id / "updates.jsonl").read_text(encoding="utf-8").splitlines()}
+    assert sorted(recorded) == list(range(len(recorded)))
+    for update in updates:
+        validate_update(update)
+        assert recorded[update["sequence"]] == update       # live and replay are the same messages

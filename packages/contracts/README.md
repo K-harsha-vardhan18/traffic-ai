@@ -10,6 +10,7 @@ the end of `$id`:
 | TrafficObservation | 1.0.0 |
 | TrafficForecast | 1.0.0 |
 | SignalDecision | 1.0.0 |
+| SimulationUpdate | 1.0.0 (live WebSocket and `updates.jsonl` replay; decision 0007) |
 
 Fixtures are `fixtures/<Name>.json` plus optional variants `fixtures/<Name>.<variant>.json`;
 the contract tests validate all of them.

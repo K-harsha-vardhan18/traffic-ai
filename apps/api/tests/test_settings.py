@@ -33,3 +33,16 @@ def test_run_endpoints_need_a_database(tmp_path):
         assert response.status_code == 503
         assert "DATABASE_URL" in response.json()["detail"]
         assert client.get(f"/v1/runs/{uuid4()}").status_code == 503
+
+
+def test_closing_a_socket_the_client_already_left_is_not_an_error():
+    """Browsers (React dev mode) often drop a socket before the server's close arrives."""
+    import asyncio
+    from starlette.websockets import WebSocketDisconnect
+    from traffic_api.main import _close
+
+    class Gone:
+        async def close(self, code, reason):
+            raise WebSocketDisconnect(code=1006)
+
+    asyncio.run(_close(Gone(), 4404, "run does not exist"))

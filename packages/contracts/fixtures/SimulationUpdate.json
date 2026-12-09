@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "sequence": 41,
+  "status": "running",
+  "step": 42,
+  "simulation_time_s": 42.0,
+  "intersections": [
+    {
+      "intersection_id": "J1",
+      "phase_index": 0,
+      "signal_state": "rrrGGgrrrGGg",
+      "time_in_phase_s": 12.0,
+      "remaining_s": 18.0
+    },
+    {
+      "intersection_id": "J2",
+      "phase_index": 1,
+      "signal_state": "rrryyyrrryyy",
+      "time_in_phase_s": 2.0,
+      "remaining_s": 1.0
+    },
+    {
+      "intersection_id": "J3",
+      "phase_index": 2,
+      "signal_state": "GGgrrrGGgrrr",
+      "time_in_phase_s": 5.0,
+      "remaining_s": 25.0
+    }
+  ],
+  "lanes": [
+    {
+      "lane_id": "W_J1_0",
+      "intersection_id": "J1",
+      "vehicle_count": 4,
+      "queue_length_vehicles": 3,
+      "mean_speed_mps": 1.2
+    },
+    {
+      "lane_id": "N1_J1_0",
+      "intersection_id": "J1",
+      "vehicle_count": 2,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 9.8
+    },
+    {
+      "lane_id": "S1_J1_0",
+      "intersection_id": "J1",
+      "vehicle_count": 3,
+      "queue_length_vehicles": 2,
+      "mean_speed_mps": 2.1
+    },
+    {
+      "lane_id": "J2_J1_0",
+      "intersection_id": "J1",
+      "vehicle_count": 1,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 11.5
+    },
+    {
+      "lane_id": "J1_J2_0",
+      "intersection_id": "J2",
+      "vehicle_count": 3,
+      "queue_length_vehicles": 1,
+      "mean_speed_mps": 6.0
+    },
+    {
+      "lane_id": "N2_J2_0",
+      "intersection_id": "J2",
+      "vehicle_count": 5,
+      "queue_length_vehicles": 4,
+      "mean_speed_mps": 0.9
+    },
+    {
+      "lane_id": "S2_J2_0",
+      "intersection_id": "J2",
+      "vehicle_count": 0,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 0.0
+    },
+    {
+      "lane_id": "J3_J2_0",
+      "intersection_id": "J2",
+      "vehicle_count": 2,
+      "queue_length_vehicles": 1,
+      "mean_speed_mps": 4.4
+    },
+    {
+      "lane_id": "J2_J3_0",
+      "intersection_id": "J3",
+      "vehicle_count": 2,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 10.2
+    },
+    {
+      "lane_id": "N3_J3_0",
+      "intersection_id": "J3",
+      "vehicle_count": 1,
+      "queue_length_vehicles": 0,
+      "mean_speed_mps": 12.9
+    },
+    {
+      "lane_id": "S3_J3_0",
+      "intersection_id": "J3",
+      "vehicle_count": 4,
+      "queue_length_vehicles": 3,
+      "mean_speed_mps": 1.6
+    },
+    {
+      "lane_id": "E_J3_0",
+      "intersection_id": "J3",
+      "vehicle_count": 6,
+      "queue_length_vehicles": 5,
+      "mean_speed_mps": 0.7
+    }
+  ],
+  "totals": {
+    "departed_vehicles": 51,
+    "completed_vehicles": 9,
+    "average_completed_waiting_time_s": 6.5,
+    "teleports_started": 0,
+    "colliding_vehicles": 0
+  }
+}

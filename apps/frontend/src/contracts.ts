@@ -27,3 +27,34 @@ export interface TrafficObservation {
   queue_length_vehicles: number;
   mean_speed_mps: number;
 }
+
+/** SimulationUpdate 1.0.0: whole-network snapshot from the live WebSocket and updates.jsonl (decision 0007) */
+export interface SimulationUpdate {
+  schema_version: '1.0.0';
+  run_id: string;
+  sequence: number;
+  status: RunStatus;
+  step: number;
+  simulation_time_s: number;
+  intersections: {
+    intersection_id: string;
+    phase_index: number;
+    signal_state: string;
+    time_in_phase_s: number;
+    remaining_s: number;
+  }[];
+  lanes: {
+    lane_id: string;
+    intersection_id: string;
+    vehicle_count: number;
+    queue_length_vehicles: number;
+    mean_speed_mps: number;
+  }[];
+  totals: {
+    departed_vehicles: number;
+    completed_vehicles: number;
+    average_completed_waiting_time_s: number | null;
+    teleports_started: number;
+    colliding_vehicles: number;
+  };
+}

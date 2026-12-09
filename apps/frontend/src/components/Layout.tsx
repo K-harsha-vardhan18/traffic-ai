@@ -1,5 +1,6 @@
-import { NavLink, Outlet } from 'react-router';
-import { placeholder } from '../data/placeholder';
+import { useState, type FormEvent } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { DashboardProvider, useDashboard } from '../live/DashboardContext';
 import { StatusBadge, SyntheticBadge, formatClock } from './ui';
 
 const NAV = [
@@ -9,6 +10,8 @@ const NAV = [
   { to: '/analytics', label: 'Analytics' },
 ];
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
     isActive
@@ -17,7 +20,55 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function Layout() {
-  const { run, summary } = placeholder;
+  return (
+    <DashboardProvider>
+      <Shell />
+    </DashboardProvider>
+  );
+}
+
+function LiveBadge() {
+  const { live } = useDashboard();
+  const style = {
+    connecting: 'border-sky-500/60 bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300',
+    live: 'border-emerald-500/60 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+    ended: 'border-slate-400/60 bg-slate-50 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    error: 'border-rose-500/60 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+    idle: '',
+  }[live.phase];
+  const label = { connecting: 'Connecting…', live: 'Live', ended: 'Run ended', error: 'Not live', idle: '' }[live.phase];
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${style}`}
+          title={live.message ?? undefined}>
+      {live.phase === 'live' && <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden />}
+      {label}
+    </span>
+  );
+}
+
+function WatchForm() {
+  const { watch } = useDashboard();
+  const [value, setValue] = useState('');
+  const valid = UUID.test(value.trim());
+  const submit = (event: FormEvent) => { event.preventDefault(); if (valid) watch(value); };
+  return (
+    <form onSubmit={submit} className="flex items-center gap-2">
+      <label htmlFor="watch-run" className="sr-only">Run id to watch live</label>
+      <input id="watch-run" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Run id to watch live"
+             spellCheck={false} autoComplete="off"
+             className="w-56 rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-950" />
+      <button type="submit" disabled={!valid}
+              className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900">
+        Watch
+      </button>
+    </form>
+  );
+}
+
+function Shell() {
+  const { view, live, watchedRunId, stopWatching } = useDashboard();
+  const location = useLocation();
+  const isLive = view.source === 'live';
   return (
     <div className="min-h-screen md:grid md:grid-cols-[14rem_1fr]">
       <aside className="border-b border-slate-200 bg-white px-4 py-3 md:sticky md:top-0 md:h-screen md:border-r md:border-b-0 md:py-5 dark:border-slate-800 dark:bg-slate-900">
@@ -32,7 +83,8 @@ export function Layout() {
         </div>
         <nav aria-label="Main" className="mt-3 flex gap-1 overflow-x-auto md:mt-0 md:flex-col">
           {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} className={linkClass}>
+            // Keep ?run=… so the watched run follows you between pages.
+            <NavLink key={item.to} to={{ pathname: item.to, search: location.search }} end={item.end} className={linkClass}>
               {item.label}
             </NavLink>
           ))}
@@ -43,19 +95,44 @@ export function Layout() {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur md:px-6 dark:border-slate-800 dark:bg-slate-900/80">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">Run</span>
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{run.run_id.slice(0, 8)}</code>
-            <span className="text-slate-500 dark:text-slate-400">
-              {run.scenario_id} · seed {run.seed}
-            </span>
-            <StatusBadge status={run.status} />
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{(watchedRunId ?? view.runId).slice(0, 8)}</code>
+            {view.scenarioId && (isLive || !watchedRunId) && (
+              <span className="text-slate-500 dark:text-slate-400">{view.scenarioId}{view.seed !== null && ` · seed ${view.seed}`}</span>
+            )}
+            {(isLive || !watchedRunId) && <StatusBadge status={view.status} />}
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300">
-              t = {formatClock(summary.simulation_time_s)} / {formatClock(run.duration_s)}
-            </span>
-            <SyntheticBadge />
+          <div className="flex flex-wrap items-center gap-3">
+            {(isLive || !watchedRunId) && (
+              <span className="text-sm tabular-nums text-slate-600 dark:text-slate-300">
+                t = {formatClock(view.simulationTimeS)}{view.durationS !== null && ` / ${formatClock(view.durationS)}`}
+              </span>
+            )}
+            {watchedRunId ? (
+              <>
+                <LiveBadge />
+                <button type="button" onClick={stopWatching}
+                        className="text-xs text-slate-600 underline hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">
+                  Stop watching
+                </button>
+              </>
+            ) : (
+              <>
+                <SyntheticBadge />
+                <WatchForm />
+              </>
+            )}
           </div>
         </header>
+        {watchedRunId && live.phase === 'error' && (
+          <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 md:px-6 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+            {live.message} {!isLive && 'Showing synthetic placeholder data instead.'}
+          </div>
+        )}
+        {watchedRunId && live.phase === 'connecting' && (
+          <p className="border-b border-slate-200 px-4 py-2 text-sm text-slate-600 md:px-6 dark:border-slate-800 dark:text-slate-300">
+            Waiting for the first live update… (synthetic placeholder data until then)
+          </p>
+        )}
         <main className="px-4 py-6 md:px-6">
           <Outlet />
         </main>

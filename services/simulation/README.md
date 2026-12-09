@@ -164,6 +164,10 @@ even if vehicles remain queued.
 - observations.jsonl: ONLY canonical TrafficObservation v1 fields, validated with format
   checking before output. Schema is loaded from packages/contracts in an editable install;
   wheel users must supply `--schema` with the canonical schema path.
+- updates.jsonl: one `SimulationUpdate` 1.0.0 per step (plus status changes), the same
+  messages the API's live WebSocket sends (decision 0007): signal phase/state/timings per
+  intersection, lane values equal to that step's observations, and run totals. Built in
+  memory by `traffic_simulation.live.LiveUpdates`; flushed every step.
 - diagnostics.jsonl: LOCAL non-contract lane waiting time seconds, occupancy percent,
   signal states, arrived/departed IDs, halted vehicle IDs, and the IDs of vehicles that
   started a teleport (`teleport_started_ids`) or collided (`colliding_vehicle_ids`)

@@ -1,5 +1,5 @@
-import type { TrafficObservation } from '../contracts';
 import type { NetworkLayout } from '../data/networks';
+import type { LaneView } from '../data/view';
 
 // Queue colour scale for incoming lanes (vehicles queued on the lane).
 export const QUEUE_BANDS = [
@@ -19,7 +19,7 @@ function queueColour(queue: number | undefined): string {
 
 export function NetworkMap({ layout, observations = [], selected, onSelect }: {
   layout: NetworkLayout;
-  observations?: TrafficObservation[];
+  observations?: LaneView[];
   selected?: string;
   onSelect?: (intersectionId: string) => void;
 }) {

@@ -3,7 +3,7 @@ import { NetworkMap, QueueLegend, connections } from '../components/NetworkMap';
 import { SignalHeads, approachLabel } from '../components/traffic';
 import { Card } from '../components/ui';
 import { networks } from '../data/networks';
-import { placeholder } from '../data/placeholder';
+import { useDashboard } from '../live/DashboardContext';
 
 type View = keyof typeof networks;
 
@@ -12,15 +12,27 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'grid', label: 'Grid 3 × 4 (preview)' },
 ];
 
+/** The layout whose lanes include every lane in the data, if any. */
+function layoutFor(laneIds: string[]): View | null {
+  for (const option of VIEWS) {
+    const drawn = new Set(networks[option.key].edges.flatMap((e) => e.lanes));
+    if (laneIds.length > 0 && laneIds.every((id) => drawn.has(id))) return option.key;
+  }
+  return null;
+}
+
 export function Network() {
-  const [view, setView] = useState<View>('corridor');
+  const { view: data } = useDashboard();
+  const dataLayout = layoutFor(data.lanes.map((lane) => lane.lane_id));
+  const [chosen, setView] = useState<View | null>(null);
+  const view = chosen ?? dataLayout ?? 'corridor';
   const [selected, setSelected] = useState('J1');
   const layout = networks[view];
-  const hasData = view === 'corridor';                       // placeholder data exists for the corridor only
-  const observations = hasData ? placeholder.observations : [];
+  const hasData = view === dataLayout;                        // the data's lanes are on this map
+  const observations = hasData ? data.lanes : [];
   const signalIds = layout.nodes.filter((n) => n.kind === 'signal').map((n) => n.id);
   const current = signalIds.includes(selected) ? selected : signalIds[0];
-  const signal = hasData ? placeholder.signals.find((s) => s.intersection_id === current) : undefined;
+  const signal = hasData ? data.signals.find((s) => s.intersection_id === current) : undefined;
   const approaches = observations.filter((o) => o.intersection_id === current);
   const links = connections(layout);
 
@@ -53,8 +65,8 @@ export function Network() {
           <div className="mt-3"><QueueLegend /></div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             Each road carries one line per direction, on the right-hand side; the dot marks the downstream end.
-            {hasData ? ' Incoming lanes are coloured by queue length (synthetic placeholder data).'
-                     : ' Generator preview: no run data for this network yet.'}
+            {hasData ? ` Incoming lanes are coloured by queue length (${data.source === 'live' ? 'live run' : 'synthetic placeholder data'}).`
+                     : ' Generator preview: no run data for this network.'}
             {' '}Select an intersection for details.
           </p>
         </Card>

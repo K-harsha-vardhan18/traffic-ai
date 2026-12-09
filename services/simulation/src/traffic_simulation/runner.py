@@ -8,9 +8,11 @@ from .observations import observation
 
 class Runner:
     def __init__(self, config, backend, validate, emit=lambda row: None, diagnostics=lambda row: None,
-                 run_id=None, controller=None):
+                 run_id=None, controller=None, after_step=lambda runner, data, signals, rows: None):
         self.config, self.backend, self.validate = config, backend, validate
         self.emit, self.diagnostics = emit, diagnostics
+        # Called once per step, after the state is final for that step (live updates, decision 0007).
+        self.after_step = after_step
         self.controller = controller or create_controller(config.controller)
         self.run_id = str(run_id or uuid4())
         self.state = "created"
@@ -114,6 +116,7 @@ class Runner:
             if final:
                 self.backend.close()
                 self.state = "completed"
+            self.after_step(self, data, signal_states, rows)
             return data
         except BaseException as exc:
             self._fail(exc)
