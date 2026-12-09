@@ -31,13 +31,14 @@ from traffic_ingestion.errors import (
     RunConflictError,
 )
 from traffic_ingestion.follow import follow_run
-from traffic_ingestion.repository import get_run, register_run, store_run_metadata, update_run_status
+from traffic_ingestion.repository import get_run, list_runs, register_run, store_run_metadata, update_run_status
 from traffic_ingestion.validation import validate_run
+from traffic_simulation.controllers import controller_catalog
 from traffic_simulation.live import LiveUpdates
 from traffic_simulation.observations import validator
 from traffic_simulation.rundir import write_json_atomic
 from traffic_simulation.runner import Runner
-from traffic_simulation.scenario import Config, load_scenario
+from traffic_simulation.scenario import Config, load_scenario, scenario_catalog
 
 from .live import LiveHub
 from .settings import Settings
@@ -45,6 +46,7 @@ from .settings import Settings
 log = logging.getLogger(__name__)
 
 COMMAND_SCHEMA = "SimulationCommand.schema.json"
+CATALOG_SCHEMA_VERSION = "1.0.0"
 TERMINAL = frozenset({"completed", "failed", "cancelled"})
 FOLLOWER_JOIN_S = 30.0
 
@@ -72,8 +74,10 @@ def canonical_uuid(value: str) -> str:
 def config_for(run: dict[str, Any]) -> Config:
     """The effective scenario config of a SimulationRun (registered scenarios only)."""
     try:
+        # The run's controller_type overrides the scenario's controller (decision 0008);
+        # an unregistered name fails Config validation here, which is a 422.
         config = load_scenario(run["scenario_id"], seed=run["seed"], duration=run["duration_s"],
-                               step_length=run["step_length_s"])
+                               step_length=run["step_length_s"], controller_type=run["controller_type"])
     except ValueError as exc:
         raise InvalidPayload(str(exc)) from exc
     if config.gui:
@@ -288,6 +292,24 @@ class RunManager:
         except RunConflictError as exc:
             raise CommandRejected(str(exc)) from exc
         return registration.run, registration.created
+
+    def catalog(self) -> dict[str, Any]:
+        """ScenarioCatalog 1.0.0 (decision 0008), read from the registries on every call."""
+        return {"schema_version": CATALOG_SCHEMA_VERSION, "scenarios": scenario_catalog(),
+                "controllers": controller_catalog()}
+
+    def list_runs(self, status: str | None = None, limit: int = 50) -> dict[str, Any]:
+        """Recent runs, newest first, plus the ids of runs this process controls (decision 0008)."""
+        if not 1 <= limit <= 200:
+            raise InvalidPayload("limit must be between 1 and 200")
+        try:
+            with self.connect() as conn:
+                runs = list_runs(conn, status=status, limit=limit)
+        except DomainValidationError as exc:
+            raise InvalidPayload(str(exc)) from exc
+        with self._lock:
+            live = sorted(run_id for run_id, managed in self._runs.items() if managed.active and managed.runner is not None)
+        return {"runs": runs, "live_run_ids": live}
 
     def get_run(self, run_id: str) -> dict[str, Any]:
         try:

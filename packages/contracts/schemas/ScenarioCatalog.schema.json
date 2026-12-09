@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:ScenarioCatalog:1.0.0",
+  "title": "ScenarioCatalog",
+  "description": "Registered scenarios and controllers, for building a run (GET /v1/scenarios, decision 0008).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenarios",
+    "controllers"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenario_id",
+          "description",
+          "network_id",
+          "intersections",
+          "demand_vph_per_entry",
+          "seed",
+          "duration_s",
+          "step_length_s",
+          "controller_type"
+        ],
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "network_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "intersections": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "demand_vph_per_entry": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duration_s": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "step_length_s": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "controller_type": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "controllers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "controller_type",
+          "description"
+        ],
+        "properties": {
+          "controller_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

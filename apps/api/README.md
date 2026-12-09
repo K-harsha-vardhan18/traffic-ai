@@ -11,7 +11,9 @@ Install from the repository root together with the local packages it uses:
 | Endpoint | Behaviour |
 | --- | --- |
 | `GET /healthz` | Process liveness only (no database check) |
-| `POST /v1/runs` | Register a SimulationRun 1.1.0 (status `created`); 201 new, 200 identical repeat |
+| `GET /v1/scenarios` | ScenarioCatalog 1.0.0: registered scenarios and controllers (no database needed) |
+| `GET /v1/runs` | Recent runs, newest first (`status`, `limit` 1–200), plus `live_run_ids` this process controls |
+| `POST /v1/runs` | Register a SimulationRun 1.2.0 (status `created`, `controller_type` a registered controller); 201 new, 200 identical repeat |
 | `GET /v1/runs/{run_id}` | The stored SimulationRun |
 | `POST /v1/runs/{run_id}/commands` | SimulationCommand 1.1.0: `start`, `pause`, `resume`, `stop`; 202 with the run after it |
 | `WS /v1/runs/{run_id}/live` | SimulationUpdate 1.0.0 pushed while the run is live in this process: latest snapshot on connect, at most 10 per second (latest wins), final update then close 1000; 4404 unknown run, 4409 not live (decision 0007) |

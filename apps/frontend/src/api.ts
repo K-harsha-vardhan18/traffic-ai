@@ -1,0 +1,39 @@
+// Calls to the traffic API (same origin; the Vite dev server proxies /v1 to it).
+import type { CommandAction, ScenarioCatalog, SimulationRun } from './contracts';
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
+  } catch {
+    throw new ApiError('The API is not reachable. Is it running on http://127.0.0.1:8000?', 0);
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = body && typeof body.detail === 'string' ? body.detail : `HTTP ${response.status}`;
+    throw new ApiError(response.status === 502 || response.status === 504 ? 'The API is not reachable.' : detail, response.status);
+  }
+  return body as T;
+}
+
+export const fetchCatalog = () => request<ScenarioCatalog>('/v1/scenarios');
+
+export interface RunList { runs: SimulationRun[]; live_run_ids: string[] }
+export const listRuns = (limit = 20) => request<RunList>(`/v1/runs?limit=${limit}`);
+
+export interface NewRun { scenario_id: string; controller_type: string; seed: number; duration_s: number; step_length_s: number }
+export const createRun = (run: NewRun) =>
+  request<SimulationRun>('/v1/runs', {
+    method: 'POST',
+    body: JSON.stringify({ schema_version: '1.2.0', run_id: crypto.randomUUID(), status: 'created', ...run }),
+  });
+
+export const sendCommand = (runId: string, action: CommandAction) =>
+  request<SimulationRun>(`/v1/runs/${encodeURIComponent(runId)}/commands`, {
+    method: 'POST',
+    body: JSON.stringify({ schema_version: '1.1.0', run_id: runId, command_id: crypto.randomUUID(), action }),
+  });

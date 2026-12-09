@@ -44,6 +44,7 @@ def test_migrations_are_recorded_and_idempotent(db):
         "0001_ingestion_schema",
         "0002_network_forecast_decision_tables",
         "0003_run_paused_status",
+        "0004_run_controller_type",
     ]
     assert apply_migrations(db) == []
 
@@ -93,31 +94,74 @@ def test_created_run_cannot_be_paused(db, registered_run):
         update_run_status(db, registered_run["run_id"], "paused")
 
 
-def test_legacy_1_0_0_row_is_served_as_1_1_0_and_can_pause(db, run_payload):
-    """Migration 0003 on data written before decision 0005."""
+def test_legacy_1_0_0_row_is_served_as_current_and_can_pause(db, run_payload):
+    """A row written before decisions 0005 and 0008 (migration 0004 gave it fixed_time)."""
     db.execute(
-        "INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
-        " VALUES (%s, '1.0.0', %s, %s, %s, %s, 'running')",
+        "INSERT INTO simulation_runs (run_id, schema_version, scenario_id, controller_type, seed, duration_s, step_length_s, status)"
+        " VALUES (%s, '1.0.0', %s, 'fixed_time', %s, %s, %s, 'running')",
         (run_payload["run_id"], run_payload["scenario_id"], run_payload["seed"],
          run_payload["duration_s"], run_payload["step_length_s"]),
     )
     assert get_run(db, run_payload["run_id"]) == run_payload | {"status": "running"}
-    # Re-registering the same run with a 1.0.0 or 1.1.0 payload is not a conflict.
-    assert register_run(db, run_payload | {"schema_version": "1.0.0"}).created is False
+    # Re-registering the same run with an older or the current payload is not a conflict.
+    old = {k: v for k, v in run_payload.items() if k != "controller_type"}
+    for version in ("1.0.0", "1.1.0"):
+        assert register_run(db, old | {"schema_version": version}).created is False
     assert register_run(db, run_payload).created is False
     update_run_status(db, run_payload["run_id"], "paused")
     stored = db.execute("SELECT schema_version, status FROM simulation_runs WHERE run_id = %s",
                         (run_payload["run_id"],)).fetchone()
-    assert (stored["schema_version"], stored["status"]) == ("1.1.0", "paused")
+    assert (stored["schema_version"], stored["status"]) == ("1.2.0", "paused")
 
 
 def test_database_rejects_paused_1_0_0_row(db, run_payload):
     with pytest.raises(psycopg.errors.CheckViolation, match="status_matches_version"):
         db.execute(
-            "INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
-            " VALUES (%s, '1.0.0', 'x', 1, 10, 1, 'paused')",
+            "INSERT INTO simulation_runs (run_id, schema_version, scenario_id, controller_type, seed, duration_s, step_length_s, status)"
+            " VALUES (%s, '1.0.0', 'x', 'fixed_time', 1, 10, 1, 'paused')",
             (run_payload["run_id"],),
         )
+
+
+def test_a_different_controller_is_a_conflict(db, run_payload):
+    register_run(db, run_payload)
+    with pytest.raises(RunConflictError, match="controller_type"):
+        register_run(db, run_payload | {"controller_type": "max_pressure"})
+
+
+def test_migration_0004_fills_existing_runs_with_fixed_time(database_url, tmp_path):
+    """Rows written before migration 0004 (1.0.0 and 1.1.0) read back as fixed_time."""
+    import shutil
+    from psycopg.conninfo import make_conninfo
+    from psycopg.rows import dict_row
+    from database.migrate import DEFAULT_MIGRATIONS_DIR
+
+    early = tmp_path / "migrations"
+    early.mkdir()
+    for path in sorted(DEFAULT_MIGRATIONS_DIR.glob("*.sql")):
+        if path.name < "0004":
+            shutil.copy(path, early / path.name)
+    schema = f"migration_test_{uuid4().hex}"
+    admin = psycopg.connect(database_url, autocommit=True)
+    admin.execute(f'CREATE SCHEMA "{schema}"')
+    try:
+        with psycopg.connect(make_conninfo(database_url, options=f"-c search_path={schema}"), row_factory=dict_row) as conn:
+            apply_migrations(conn, early)
+            old_ids = [str(uuid4()), str(uuid4())]
+            for run_id, version, status in zip(old_ids, ("1.0.0", "1.1.0"), ("completed", "paused")):
+                conn.execute("INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
+                             " VALUES (%s, %s, 'medium', 42, 600, 1, %s)", (run_id, version, status))
+            conn.commit()
+            assert apply_migrations(conn) == ["0004_run_controller_type"]
+            for run_id in old_ids:
+                run = get_run(conn, run_id)
+                assert (run["controller_type"], run["schema_version"]) == ("fixed_time", "1.2.0")
+            with pytest.raises(psycopg.errors.NotNullViolation):
+                conn.execute("INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
+                             " VALUES (%s, '1.2.0', 'medium', 42, 600, 1, 'created')", (str(uuid4()),))
+    finally:
+        admin.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        admin.close()
 
 
 def test_unknown_run_status_update_fails(db):

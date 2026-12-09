@@ -4,9 +4,10 @@ Owner: Ingestion. Install independently with
 `python -m pip install -e services/ingestion` from the repository root.
 
 This module validates and persists canonical `TrafficObservation` (1.0.0) and
-`SimulationRun` (1.1.0) payloads in PostgreSQL. `SimulationRun` 1.0.0 input is still
-accepted and relabelled 1.1.0; a 1.0.0 payload with status `paused` is rejected
-(decision 0005). Shared schemas in `packages/contracts` are loaded at
+`SimulationRun` (1.2.0) payloads in PostgreSQL. `SimulationRun` 1.0.0 and 1.1.0 input is
+still accepted and upcast to 1.2.0 with `controller_type` `fixed_time` (decision 0008); a
+1.0.0 payload with status `paused`, or an older payload that has `controller_type`, is
+rejected (decision 0005). Shared schemas in `packages/contracts` are loaded at
 runtime and are never copied or modified.
 
 ## Local setup

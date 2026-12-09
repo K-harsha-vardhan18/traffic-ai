@@ -21,7 +21,7 @@ OBSERVATION_SCHEMA = "TrafficObservation.schema.json"
 RUN_SCHEMA = "SimulationRun.schema.json"
 # Version each schema file defines. Older SimulationRun payloads are upcast
 # in validation.validate_run; other versions are rejected.
-SCHEMA_VERSIONS = {OBSERVATION_SCHEMA: "1.0.0", RUN_SCHEMA: "1.1.0"}
+SCHEMA_VERSIONS = {OBSERVATION_SCHEMA: "1.0.0", RUN_SCHEMA: "1.2.0"}
 RUN_SCHEMA_VERSION = SCHEMA_VERSIONS[RUN_SCHEMA]
 
 

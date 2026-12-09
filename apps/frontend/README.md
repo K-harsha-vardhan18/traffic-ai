@@ -30,6 +30,14 @@ Placeholder data: Everything shown is
 - `signals`, `summary` and `queueHistory` are UI-only shapes; live runs fill the same view.
 - `src/contracts.ts` mirrors the schemas by hand; the schemas stay authoritative.
 
+## Run controls (step 13)
+The **Runs** page reads `GET /v1/scenarios` for a **New run** form (scenario, controller, seed,
+duration; defaults from the scenario). **Start and watch** creates the run, starts it and opens
+the live dashboard. Below it, recent runs from `GET /v1/runs` (refreshed every 3 s) with
+**Watch** for runs this API controls. While watching a live run, the header has **Pause** /
+**Resume** and **Stop**; errors from the API (for example a 409) are shown next to them. Only
+`fixed_time` is registered today; new controllers appear in the form automatically.
+
 ## Live mode (step 12)
 Watch a run started through the API: paste its id into **Run id to watch live** in the header,
 or open `/?run=<run_id>`. The dashboard opens `WS /v1/runs/<run_id>/live` (decision 0007) and

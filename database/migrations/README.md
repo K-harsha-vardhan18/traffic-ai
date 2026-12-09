@@ -51,7 +51,13 @@ generator will populate them in later plan steps.
 
 - `simulation_runs.status` also allows `paused`; `schema_version` allows `1.0.0` and `1.1.0`.
 - A row labelled `1.0.0` can never be `paused`. Existing rows keep `1.0.0` until their
-  status next changes; every status update writes `1.1.0`.
+  status next changes; every status update writes the current version.
+
+`0004_run_controller_type.sql` (decision 0008, `SimulationRun` 1.2.0):
+
+- `simulation_runs.controller_type` (required). Existing rows get `fixed_time`, which is exact:
+  it was the only registered controller before 1.2.0. New rows must say which controller they use.
+- `schema_version` allows `1.0.0`, `1.1.0` and `1.2.0`; `paused` is allowed from 1.1.0 on.
 
 `schema_migrations` is created by the runner, not by a numbered migration.
 

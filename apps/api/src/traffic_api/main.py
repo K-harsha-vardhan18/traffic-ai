@@ -1,7 +1,7 @@
 """HTTP API: health, simulation run control (step 9, decision 0006) and live updates
 over WebSockets (step 12, decision 0007).
 
-Payloads are the shared contracts: SimulationRun 1.1.0, SimulationCommand 1.1.0 and
+Payloads are the shared contracts: SimulationRun 1.2.0, SimulationCommand 1.1.0, ScenarioCatalog 1.0.0 and
 SimulationUpdate 1.0.0.
 Errors: 404 unknown run, 409 invalid state or reused command_id, 422 invalid payload,
 503 database not configured or unreachable.
@@ -59,6 +59,16 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
         if not created:
             response.status_code = 200
         return run
+
+    @app.get("/v1/scenarios")
+    def scenarios(request: Request) -> dict[str, Any]:
+        """ScenarioCatalog 1.0.0: registered scenarios and controllers (decision 0008)."""
+        return runs(request).catalog()
+
+    @app.get("/v1/runs")
+    def list_runs(request: Request, status: str | None = None, limit: int = 50) -> dict[str, Any]:
+        """Recent SimulationRuns, newest first, and which of them this process controls."""
+        return runs(request).list_runs(status=status, limit=limit)
 
     @app.get("/v1/runs/{run_id}")
     def get_run(request: Request, run_id: str) -> dict[str, Any]:

@@ -57,7 +57,11 @@ for (const file of schemaFiles) {
 }
 
 test('pause and resume contracts (decision 0005)', () => {
-  const compile = (name) => ajv.getSchema(`urn:traffic-ai:${name}:1.1.0`) ?? ajv.compile(read(`schemas/${name}.schema.json`));
+  // Current version of each schema (SimulationRun moved on to 1.2.0 in decision 0008).
+  const compile = (name) => {
+    const schema = read(`schemas/${name}.schema.json`);
+    return ajv.getSchema(schema.$id) ?? ajv.compile(schema);
+  };
   const command = compile('SimulationCommand');
   const run = compile('SimulationRun');
   const baseCommand = read('fixtures/SimulationCommand.json');
@@ -87,4 +91,24 @@ test('SimulationUpdate nested rules (decision 0007)', () => {
   assert.equal(validate(withLane({ observation_id: base.run_id })), false, 'unknown lane field');
   assert.equal(validate({ ...base, totals: { ...base.totals, extra: 0 } }), false, 'unknown totals field');
   assert.equal(validate({ ...base, sequence: -1 }), false, 'negative sequence');
+});
+
+test('SimulationRun 1.2.0 and ScenarioCatalog (decision 0008)', () => {
+  const runSchema = read('schemas/SimulationRun.schema.json');
+  const run = ajv.getSchema(runSchema.$id) ?? ajv.compile(runSchema);
+  const base = read('fixtures/SimulationRun.json');
+  const { controller_type, ...withoutController } = base;
+  assert.equal(controller_type, 'fixed_time');
+  assert.equal(run(withoutController), false, 'controller_type is required');
+  assert.equal(run({ ...base, controller_type: '' }), false, 'empty controller_type');
+  assert.equal(run({ ...base, controller_type: 'max_pressure' }), true, 'any registered name is allowed by the schema');
+
+  const catalogSchema = read('schemas/ScenarioCatalog.schema.json');
+  const catalog = ajv.getSchema(catalogSchema.$id) ?? ajv.compile(catalogSchema);
+  const fixture = read('fixtures/ScenarioCatalog.json');
+  assert.equal(catalog(fixture), true, JSON.stringify(catalog.errors));
+  const scenario = fixture.scenarios[0];
+  assert.equal(catalog({ ...fixture, scenarios: [{ ...scenario, intersections: 0 }] }), false, 'no intersections');
+  assert.equal(catalog({ ...fixture, scenarios: [{ ...scenario, extra: 1 }] }), false, 'unknown scenario field');
+  assert.equal(catalog({ ...fixture, controllers: [{ controller_type: 'fixed_time' }] }), false, 'controller needs a description');
 });

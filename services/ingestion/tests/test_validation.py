@@ -145,14 +145,35 @@ def test_invalid_run_status_is_rejected(run_payload):
         validate_run(run_payload | {"status": "stalled"})
 
 
-def test_paused_status_is_valid_at_1_1_0(run_payload):
-    assert run_payload["schema_version"] == "1.1.0"
+def test_paused_status_is_valid_at_current_version(run_payload):
+    assert run_payload["schema_version"] == "1.2.0"
     assert validate_run(run_payload | {"status": "paused"})["status"] == "paused"
 
 
-def test_run_1_0_0_is_upcast(run_payload):
-    legacy = run_payload | {"schema_version": "1.0.0", "status": "running"}
-    assert validate_run(legacy) == run_payload | {"status": "running"}
+def legacy(run_payload, version, **changes):
+    """The same run as an older SimulationRun version (no controller_type before 1.2.0)."""
+    old = {k: v for k, v in run_payload.items() if k != "controller_type"}
+    return old | {"schema_version": version} | changes
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "1.1.0"])
+def test_older_runs_are_upcast_with_fixed_time(run_payload, version):
+    assert validate_run(legacy(run_payload, version, status="running")) == run_payload | {"status": "running"}
+
+
+def test_paused_is_upcast_from_1_1_0(run_payload):
+    assert validate_run(legacy(run_payload, "1.1.0", status="paused"))["status"] == "paused"
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "1.1.0"])
+def test_older_run_with_controller_type_is_rejected(run_payload, version):
+    with pytest.raises(ContractValidationError, match="has no controller_type"):
+        validate_run(run_payload | {"schema_version": version})
+
+
+def test_controller_type_is_required_at_1_2_0(run_payload):
+    with pytest.raises(ContractValidationError):
+        validate_run({k: v for k, v in run_payload.items() if k != "controller_type"})
 
 
 def test_paused_labelled_1_0_0_is_rejected(run_payload):
@@ -160,7 +181,7 @@ def test_paused_labelled_1_0_0_is_rejected(run_payload):
         validate_run(run_payload | {"schema_version": "1.0.0", "status": "paused"})
 
 
-@pytest.mark.parametrize("version", ["0.9.0", "1.2.0", "2.0.0", None, ["1.0.0"]])
+@pytest.mark.parametrize("version", ["0.9.0", "1.3.0", "2.0.0", None, ["1.0.0"]])
 def test_unsupported_run_versions_are_rejected(run_payload, version):
     with pytest.raises(ContractValidationError):
         validate_run(run_payload | {"schema_version": version})

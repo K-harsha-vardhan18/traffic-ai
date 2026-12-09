@@ -130,3 +130,9 @@ def validate_commands(commands, snapshot: Snapshot, config: ControllerConfig) ->
             raise ValueError(f"{command.intersection_id}: green would last {total:g} s, outside "
                              f"[{config.min_green_s:g}, {config.max_green_s:g}]")
     return commands
+
+
+def controller_catalog() -> list[dict]:
+    """Registered controllers for the browser's run form (ScenarioCatalog, decision 0008)."""
+    return [{"controller_type": name, "description": (cls.__doc__ or name).strip().splitlines()[0]}
+            for name, cls in sorted(CONTROLLERS.items())]

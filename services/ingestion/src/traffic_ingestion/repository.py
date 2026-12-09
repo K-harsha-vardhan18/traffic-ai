@@ -36,6 +36,7 @@ INSERT_CHUNK_SIZE = 1000
 RUN_IMMUTABLE_FIELDS = (
     "schema_version",
     "scenario_id",
+    "controller_type",
     "seed",
     "duration_s",
     "step_length_s",
@@ -56,7 +57,7 @@ _OBSERVATION_SELECT = (
     "mean_speed_mps FROM traffic_observations"
 )
 _RUN_SELECT = (
-    "SELECT run_id, schema_version, scenario_id, seed, duration_s, "
+    "SELECT run_id, schema_version, scenario_id, controller_type, seed, duration_s, "
     "step_length_s, status FROM simulation_runs"
 )
 _INSERT_OBSERVATIONS = """
@@ -116,12 +117,14 @@ def _uuid_text(value: Any) -> str:
 
 
 def _run_payload(row: Mapping[str, Any]) -> dict[str, Any]:
-    # Rows stored as 1.0.0 are served as the current version; this is lossless
-    # because 1.0.0 statuses are a subset (decision 0005).
+    # Rows stored as older versions are served as the current one; this is lossless
+    # because their statuses are a subset and their controller_type was filled exactly
+    # by migration 0004 (decisions 0005 and 0008).
     return {
         "schema_version": RUN_SCHEMA_VERSION,
         "run_id": _uuid_text(row["run_id"]),
         "scenario_id": row["scenario_id"],
+        "controller_type": row["controller_type"],
         "seed": row["seed"],
         "duration_s": row["duration_s"],
         "step_length_s": row["step_length_s"],
@@ -203,9 +206,9 @@ def register_run(
         cursor.execute(
             """
             INSERT INTO simulation_runs (
-                run_id, schema_version, scenario_id, seed,
+                run_id, schema_version, scenario_id, controller_type, seed,
                 duration_s, step_length_s, status
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (run_id) DO NOTHING
             RETURNING run_id
             """,
@@ -213,6 +216,7 @@ def register_run(
                 data["run_id"],
                 data["schema_version"],
                 data["scenario_id"],
+                data["controller_type"],
                 data["seed"],
                 data["duration_s"],
                 data["step_length_s"],

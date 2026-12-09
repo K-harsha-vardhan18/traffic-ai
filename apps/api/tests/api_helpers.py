@@ -53,8 +53,9 @@ def validate_update(update):
     check_update(update)
 
 
-def new_run(scenario_id="low", duration_s=600, seed=42, step_length_s=1, **overrides):
-    return {"schema_version": "1.1.0", "run_id": str(uuid4()), "scenario_id": scenario_id, "seed": seed,
+def new_run(scenario_id="low", duration_s=600, seed=42, step_length_s=1, controller_type="fixed_time", **overrides):
+    return {"schema_version": "1.2.0", "run_id": str(uuid4()), "scenario_id": scenario_id,
+            "controller_type": controller_type, "seed": seed,
             "duration_s": duration_s, "step_length_s": step_length_s, "status": "created", **overrides}
 
 
