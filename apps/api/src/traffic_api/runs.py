@@ -33,11 +33,13 @@ from traffic_ingestion.errors import (
 from traffic_ingestion.follow import follow_run
 from traffic_ingestion.repository import get_run, register_run, store_run_metadata, update_run_status
 from traffic_ingestion.validation import validate_run
+from traffic_simulation.live import LiveUpdates
 from traffic_simulation.observations import validator
 from traffic_simulation.rundir import write_json_atomic
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import Config, load_scenario
 
+from .live import LiveHub
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -93,6 +95,10 @@ class ManagedRun:
         self.follower_thread: threading.Thread | None = None
         self.follower_error: str | None = None
         self._files: list = []
+        # Live updates (decision 0007): published to WebSocket clients and recorded in updates.jsonl.
+        self.hub = LiveHub()
+        self.live = LiveUpdates(run_id, self._publish)
+        self._updates = None
 
     @property
     def active(self) -> bool:
@@ -105,11 +111,12 @@ class ManagedRun:
         self.directory.mkdir(parents=True, exist_ok=False)
         observations = (self.directory / "observations.jsonl").open("w", encoding="utf-8")
         diagnostics = (self.directory / "diagnostics.jsonl").open("w", encoding="utf-8")
-        self._files = [observations, diagnostics]
+        self._updates = (self.directory / "updates.jsonl").open("w", encoding="utf-8")
+        self._files = [observations, diagnostics, self._updates]
         self.runner = Runner(self.config, self.backend, validator(),
                              lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
                              lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"),
-                             run_id=self.run_id)
+                             run_id=self.run_id, after_step=self.live.after_step)
         try:
             self.runner.start()
         except BaseException:
@@ -139,11 +146,13 @@ class ManagedRun:
         with self.step_lock:
             self._transition(self.runner.pause)
             self.resumed.clear()
+            self.live.status_change(self.runner)
 
     def resume(self) -> None:
         with self.step_lock:
             self._transition(self.runner.resume)
             self.resumed.set()
+            self.live.status_change(self.runner)
 
     def stop(self) -> None:
         with self.step_lock:
@@ -151,6 +160,13 @@ class ManagedRun:
             self.resumed.set()
             if self.runner.state != "cancelled":
                 raise CommandRejected(f"run already {self.runner.state}")
+            self.live.status_change(self.runner)
+
+    def _publish(self, update: dict[str, Any]) -> None:
+        # Record first, then fan out: every message a client sees is in updates.jsonl.
+        if self._updates is not None and not self._updates.closed:
+            self._updates.write(json.dumps(update, allow_nan=False) + "\n")
+        self.hub.publish(update)
 
     def _transition(self, change: Callable[[], None]) -> None:
         try:
@@ -169,7 +185,8 @@ class ManagedRun:
                     state = self.runner.state
                     if state == "running":
                         self.runner.step()
-                        self._files[0].flush()
+                        for handle in (self._files[0], self._updates):
+                            handle.flush()
                         state = self.runner.state
                 if state == "paused":
                     deadline = None              # no catch-up burst after a resume
@@ -197,6 +214,10 @@ class ManagedRun:
             log.exception("run %s: live ingestion failed", self.run_id)
 
     def _write_summary(self) -> None:
+        # A run that failed mid-step has not announced it yet; clients get a terminal update.
+        if self.runner.state in TERMINAL:
+            with self.step_lock:
+                self.live.status_change(self.runner)
         # summary.json only after observations.jsonl is closed (run-directory protocol).
         for handle in self._files:
             handle.close()
@@ -324,6 +345,12 @@ class RunManager:
     def _run_lock(self, run_id: str) -> threading.Lock:
         with self._lock:
             return self._run_locks.setdefault(run_id, threading.Lock())
+
+    def live_hub(self, run_id: str) -> LiveHub | None:
+        """The update hub of a run that is live in this process, else None (decision 0007)."""
+        with self._lock:
+            managed = self._runs.get(run_id)
+        return managed.hub if managed is not None and managed.active and managed.runner is not None else None
 
     def _owned(self, run: dict[str, Any]) -> ManagedRun:
         if run["status"] in TERMINAL:

@@ -14,6 +14,8 @@ The forecasting and optimization transports are still proposed.
 | Forecasting → Optimization / API | Validated JSON artifact initially | TrafficForecast |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
 | UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
+| API → UI | WebSocket /v1/runs/{run_id}/live (implemented) | SimulationUpdate, server push only; ≤ 10 msg/s per client, latest wins; final update then close 1000; 4404 unknown run, 4409 not live in this process |
+| Simulation → replay | `updates.jsonl` in each run directory (implemented) | SimulationUpdate, every message in sequence order (same schema as the WebSocket) |
 
 All payloads include their schema's `schema_version` (per schema, see
 `packages/contracts/README.md`) and a UUID run_id. IDs are opaque strings except
@@ -49,6 +51,12 @@ Live boundary (implemented): the simulation writes `metadata.json` atomically on
 starts, appends and flushes `observations.jsonl` every step, and writes `summary.json`
 atomically only after closing the observation file. `traffic-ingestion follow` relies on
 this order to ingest during the run without blocking the simulation.
+
+Live updates (decision 0007): after every step the simulation builds a `SimulationUpdate` in
+memory (signal phases and states, lane values, totals) and appends it to `updates.jsonl`;
+API-controlled runs also push it to WebSocket clients. Pause, resume, stop and failure publish
+the latest snapshot again with the new status and the next `sequence`. Live messages and the
+replay file use the same schema, so a demo mode can replay a run without a server.
 
 ## Measurement semantics
 TrafficObservation describes one incoming lane at simulation_time_s. vehicle_count counts

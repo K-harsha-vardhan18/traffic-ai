@@ -1,5 +1,5 @@
-import type { TrafficObservation } from '../contracts';
 import type { QueuePoint, SignalSnapshot } from '../data/placeholder';
+import type { LaneView } from '../data/view';
 import { Card } from './ui';
 
 // SUMO signal state characters: G/g green (priority / yielding), y yellow, r red.
@@ -37,7 +37,7 @@ export function approachLabel(laneId: string): string {
 }
 
 export function IntersectionCard({ id, signal, lanes }: {
-  id: string; signal: SignalSnapshot | undefined; lanes: TrafficObservation[];
+  id: string; signal: SignalSnapshot | undefined; lanes: LaneView[];
 }) {
   const totalQueue = lanes.reduce((sum, lane) => sum + lane.queue_length_vehicles, 0);
   const maxQueue = Math.max(1, ...lanes.map((lane) => lane.queue_length_vehicles));
@@ -118,7 +118,7 @@ export function QueueChart({ points, series }: { points: QueuePoint[]; series: s
   );
 }
 
-export function LaneTable({ observations }: { observations: TrafficObservation[] }) {
+export function LaneTable({ lanes }: { lanes: LaneView[] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -132,8 +132,8 @@ export function LaneTable({ observations }: { observations: TrafficObservation[]
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {observations.map((o) => (
-            <tr key={o.observation_id}>
+          {lanes.map((o) => (
+            <tr key={o.lane_id}>
               <td className="py-2 pr-4 font-mono text-xs">{o.lane_id}</td>
               <td className="py-2 pr-4">{o.intersection_id}</td>
               <td className="py-2 pr-4 text-right tabular-nums">{o.vehicle_count}</td>

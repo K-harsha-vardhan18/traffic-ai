@@ -6,6 +6,7 @@ import sys
 
 from .backend import TraCIBackend
 from .controllers import CONTROLLERS
+from .live import LiveUpdates
 from .observations import validator
 from .runner import Runner
 from .rundir import write_json_atomic
@@ -41,10 +42,16 @@ def main(argv=None):
         directory.mkdir(parents=True, exist_ok=False)
         backend = TraCIBackend(directory)
         try:
-            with (directory / "observations.jsonl").open("w", encoding="utf-8") as observations, (directory / "diagnostics.jsonl").open("w", encoding="utf-8") as diagnostics:
+            with (directory / "observations.jsonl").open("w", encoding="utf-8") as observations, \
+                    (directory / "diagnostics.jsonl").open("w", encoding="utf-8") as diagnostics, \
+                    (directory / "updates.jsonl").open("w", encoding="utf-8") as updates:
                 runner = Runner(config, backend, validate,
                                 lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
                                 lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"))
+                # Replay file: the same SimulationUpdate messages the live WebSocket sends (decision 0007).
+                live = LiveUpdates(runner.run_id,
+                                   lambda update: updates.write(json.dumps(update, allow_nan=False) + "\n"))
+                runner.after_step = live.after_step
                 try:
                     runner.start()
                     write_json_atomic(directory / "metadata.json",
@@ -53,13 +60,16 @@ def main(argv=None):
                         runner.step()
                         # Flush every step so a live follower (traffic-ingestion follow) sees rows promptly.
                         observations.flush()
+                        updates.flush()
                         if runner.steps % 100 == 0:
                             print(f"Simulation {runner.time:g}/{config.duration:g}s", file=sys.stderr)
                 except KeyboardInterrupt:
                     runner.stop()
+                    live.status_change(runner)
                 except BaseException as exc:
                     if runner.state != "failed":
                         runner._fail(exc)
+                    live.status_change(runner)
                     raise
         finally:
             # Written only after observations.jsonl is closed: its presence tells a

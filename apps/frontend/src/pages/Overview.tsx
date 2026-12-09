@@ -1,44 +1,48 @@
 import { IntersectionCard, LaneTable, QueueChart } from '../components/traffic';
 import { Card, KpiTile, formatClock } from '../components/ui';
-import { intersectionIds, placeholder } from '../data/placeholder';
+import { useDashboard } from '../live/DashboardContext';
 
 export function Overview() {
-  const { observations, signals, summary, queueHistory, run } = placeholder;
-  const queues = observations.map((o) => o.queue_length_vehicles);
-  const meanQueue = queues.reduce((a, b) => a + b, 0) / Math.max(1, queues.length);
-  const vehiclesNow = observations.reduce((sum, o) => sum + o.vehicle_count, 0);
+  const { view } = useDashboard();
+  const { lanes, signals, totals, queueHistory, intersectionIds } = view;
+  const meanQueue = lanes.reduce((sum, lane) => sum + lane.queue_length_vehicles, 0) / Math.max(1, lanes.length);
+  const vehiclesNow = lanes.reduce((sum, lane) => sum + lane.vehicle_count, 0);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold">Overview</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          {intersectionIds.length}-intersection corridor · simulated time {formatClock(summary.simulation_time_s)} of {formatClock(run.duration_s)}
+          {intersectionIds.length}-intersection network · simulated time {formatClock(view.simulationTimeS)}
+          {view.durationS !== null && ` of ${formatClock(view.durationS)}`}
+          {view.source === 'live' ? ' · live' : ' · synthetic placeholder data'}
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <KpiTile label="Vehicles on lanes" value={String(vehiclesNow)} hint={`${summary.departed_vehicles} departed so far`} />
-        <KpiTile label="Completed trips" value={String(summary.completed_vehicles)} />
+        <KpiTile label="Vehicles on lanes" value={String(vehiclesNow)} hint={`${totals.departed} departed so far`} />
+        <KpiTile label="Completed trips" value={String(totals.completed)} />
         <KpiTile label="Mean queue / lane" value={meanQueue.toFixed(1)} unit="veh" />
-        <KpiTile label="Avg wait (completed)" value={summary.average_completed_waiting_time_s.toFixed(1)} unit="s" />
-        <KpiTile label="Teleports / collisions" value={`${summary.teleports_started} / ${summary.colliding_vehicles}`}
-                 hint="Tracked in every run" />
+        <KpiTile label="Avg wait (completed)" value={totals.avgWaitS === null ? '–' : totals.avgWaitS.toFixed(1)}
+                 unit={totals.avgWaitS === null ? undefined : 's'} />
+        <KpiTile label="Teleports / collisions" value={`${totals.teleports} / ${totals.collisions}`} hint="Tracked in every run" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {intersectionIds.map((id) => (
           <IntersectionCard key={id} id={id} signal={signals.find((s) => s.intersection_id === id)}
-                            lanes={observations.filter((o) => o.intersection_id === id)} />
+                            lanes={lanes.filter((lane) => lane.intersection_id === id)} />
         ))}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card title="Total queue per intersection (vehicles)">
-          <QueueChart points={queueHistory} series={intersectionIds} />
+          {queueHistory.length > 1
+            ? <QueueChart points={queueHistory} series={intersectionIds} />
+            : <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">Collecting data…</p>}
         </Card>
         <Card title="Lanes">
-          <LaneTable observations={observations} />
+          <LaneTable lanes={lanes} />
         </Card>
       </div>
     </div>

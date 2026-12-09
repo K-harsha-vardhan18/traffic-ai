@@ -1,18 +1,22 @@
-"""HTTP API: health plus simulation run control (plan step 9, decision 0006).
+"""HTTP API: health, simulation run control (step 9, decision 0006) and live updates
+over WebSockets (step 12, decision 0007).
 
-Payloads are the shared contracts: SimulationRun 1.1.0 and SimulationCommand 1.1.0.
+Payloads are the shared contracts: SimulationRun 1.1.0, SimulationCommand 1.1.0 and
+SimulationUpdate 1.0.0.
 Errors: 404 unknown run, 409 invalid state or reused command_id, 422 invalid payload,
 503 database not configured or unreachable.
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
-from fastapi import Body, FastAPI, Request, Response
+from fastapi import Body, FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from .live import TERMINAL, LiveHub
 from .runs import CommandRejected, InvalidPayload, RunManager, RunNotFound, ServiceUnavailable
 from .settings import Settings
 
@@ -65,7 +69,71 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
         """Apply a SimulationCommand (start, pause, resume, stop); returns the run after it."""
         return runs(request).handle_command(run_id, payload)
 
+    @app.websocket("/v1/runs/{run_id}/live")
+    async def live(websocket: WebSocket, run_id: str) -> None:
+        """Push SimulationUpdate messages for a run that is live in this process (decision 0007).
+
+        At most one message per LIVE_MIN_INTERVAL_S per client, latest first; the final
+        (terminal) update is followed by close code 1000. Unknown run: 4404. Not live
+        here (not started, finished, or owned by another process): 4409.
+        """
+        await websocket.accept()
+        manager: RunManager = websocket.app.state.runs
+        try:
+            run = await run_in_threadpool(manager.get_run, run_id)
+        except RunNotFound as exc:
+            await _close(websocket, 4404, str(exc))
+            return
+        except ServiceUnavailable as exc:
+            await _close(websocket, 1011, str(exc))
+            return
+        hub = manager.live_hub(run["run_id"])
+        if hub is None:
+            await _close(websocket, 4409, f"run is {run['status']} and not live in this API process")
+            return
+        await _stream(websocket, hub)
+
     return app
+
+
+LIVE_MIN_INTERVAL_S = 0.1
+
+
+async def _close(websocket: WebSocket, code: int, reason: str = "") -> None:
+    """Close with a code; a client that already left (e.g. a browser reconnecting) is not an error."""
+    try:
+        await websocket.close(code, reason[:120])
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+
+
+async def _wait_for_disconnect(websocket: WebSocket) -> None:
+    """Client messages are ignored; returns when the client goes away."""
+    while (await websocket.receive())["type"] != "websocket.disconnect":
+        pass
+
+
+async def _stream(websocket: WebSocket, hub: LiveHub) -> None:
+    queue = hub.subscribe(asyncio.get_running_loop())
+    disconnected = asyncio.create_task(_wait_for_disconnect(websocket))
+    try:
+        while True:
+            next_update = asyncio.create_task(queue.get())
+            done, _ = await asyncio.wait({next_update, disconnected}, return_when=asyncio.FIRST_COMPLETED)
+            if next_update not in done:
+                next_update.cancel()
+                return
+            update = next_update.result()
+            await websocket.send_json(update)
+            if update["status"] in TERMINAL:
+                await _close(websocket, 1000)
+                return
+            await asyncio.sleep(LIVE_MIN_INTERVAL_S)    # rate limit; newer updates replace older ones meanwhile
+    except (WebSocketDisconnect, RuntimeError):
+        return                                           # client went away mid-send
+    finally:
+        hub.unsubscribe(queue)
+        disconnected.cancel()
 
 
 app = create_app()

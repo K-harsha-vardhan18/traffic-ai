@@ -1,6 +1,7 @@
 """Helpers for the API tests (unique module name, so it never clashes with other test folders)."""
 from __future__ import annotations
 
+import json
 import time
 from uuid import uuid4
 
@@ -27,10 +28,29 @@ class FakeBackend:
 
     def step(self):
         self.time += self.config.step_length
-        return {"time": self.time, "departed": [], "arrived": [], "signals": {},
+        # The queue cycles 0..2 so consecutive live updates differ.
+        queue = int(self.time) % 3
+        return {"time": self.time, "departed": [], "arrived": [],
+                "signals": {"J1": {"phase": int(self.time // 30) % 2, "state": "GgrR" if int(self.time // 30) % 2 == 0 else "rRGg",
+                                   "spent": self.time % 30, "next_switch": self.time + 30 - self.time % 30}},
                 "teleport_started_ids": [], "colliding_vehicle_ids": [], "halted_vehicle_ids": [],
-                "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": 1, "mean_speed_mps": 3,
+                "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": queue, "mean_speed_mps": 3,
                                       "waiting_time_s": 1, "occupancy_percent": 5}}}
+
+
+def next_message(websocket):
+    """The next JSON message, or ("closed", code) once the server has closed the socket."""
+    message = websocket.receive()
+    if message["type"] == "websocket.close":
+        return ("closed", message.get("code"))
+    return json.loads(message["text"])
+
+
+def validate_update(update):
+    from traffic_ingestion.contracts import validate_contract
+    from traffic_simulation.live import check_update
+    validate_contract("SimulationUpdate.schema.json", update)
+    check_update(update)
 
 
 def new_run(scenario_id="low", duration_s=600, seed=42, step_length_s=1, **overrides):

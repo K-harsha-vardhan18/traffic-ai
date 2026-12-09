@@ -70,3 +70,21 @@ test('pause and resume contracts (decision 0005)', () => {
     assert.equal(run({ ...baseRun, status }), true, status);
   }
 });
+
+test('SimulationUpdate nested rules (decision 0007)', () => {
+  const validate = ajv.getSchema('urn:traffic-ai:SimulationUpdate:1.0.0') ?? ajv.compile(read('schemas/SimulationUpdate.schema.json'));
+  const base = read('fixtures/SimulationUpdate.json');
+  const withSignal = (change) => ({ ...base, intersections: [{ ...base.intersections[0], ...change }, ...base.intersections.slice(1)] });
+  const withLane = (change) => ({ ...base, lanes: [{ ...base.lanes[0], ...change }, ...base.lanes.slice(1)] });
+  assert.equal(validate(base), true, JSON.stringify(validate.errors));
+  assert.equal(validate({ ...base, intersections: [], lanes: [] }), true, 'empty network is allowed');
+  assert.equal(validate({ ...base, totals: { ...base.totals, average_completed_waiting_time_s: null } }), true, 'null wait before any trip completes');
+  assert.equal(validate(withSignal({ signal_state: 'rrGx' })), false, 'unknown signal character');
+  assert.equal(validate(withSignal({ signal_state: '' })), false, 'empty signal state');
+  assert.equal(validate(withSignal({ phase_index: 1.5 })), false, 'fractional phase index');
+  assert.equal(validate(withSignal({ extra: 1 })), false, 'unknown intersection field');
+  assert.equal(validate(withLane({ queue_length_vehicles: -1 })), false, 'negative queue');
+  assert.equal(validate(withLane({ observation_id: base.run_id })), false, 'unknown lane field');
+  assert.equal(validate({ ...base, totals: { ...base.totals, extra: 0 } }), false, 'unknown totals field');
+  assert.equal(validate({ ...base, sequence: -1 }), false, 'negative sequence');
+});
