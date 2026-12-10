@@ -6,6 +6,7 @@ import sys
 
 from .backend import TraCIBackend
 from .controllers import CONTROLLERS
+from .kpis import KpiCollector
 from .live import LiveUpdates
 from .observations import validator
 from .runner import Runner
@@ -29,8 +30,10 @@ def main(argv=None):
     parser.add_argument("--gui", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("artifacts/simulation"))
     parser.add_argument("--schema", type=Path)
+    parser.add_argument("--kpi-window", type=float, default=300,
+                        help="KPI window in simulated seconds for kpis.json (default 300)")
     args = parser.parse_args(argv)
-    runner = None
+    runner = kpis = None
     try:
         config = load_scenario(name=None if args.config else (args.scenario or "medium"), path=args.config,
                                duration=args.duration, seed=args.seed, step_length=args.step_length,
@@ -56,6 +59,9 @@ def main(argv=None):
                     runner.start()
                     write_json_atomic(directory / "metadata.json",
                                       {"config": asdict(config), "run_id": runner.run_id, **backend.metadata})
+                    # Traffic KPIs (decision 0009); lanes are known once SUMO has started.
+                    kpis = KpiCollector(backend.lanes, config.step_length, window_s=args.kpi_window)
+                    runner.after_step = lambda *step: (live.after_step(*step), kpis.after_step(*step))
                     while runner.state == "running":
                         runner.step()
                         # Flush every step so a live follower (traffic-ingestion follow) sees rows promptly.
@@ -74,6 +80,8 @@ def main(argv=None):
         finally:
             # Written only after observations.jsonl is closed: its presence tells a
             # follower that no more observation lines will be appended.
+            if kpis is not None:
+                write_json_atomic(directory / "kpis.json", kpis.report())
             if runner is not None:
                 write_json_atomic(directory / "summary.json", runner.summary())
         print(json.dumps(runner.summary(), indent=2))
