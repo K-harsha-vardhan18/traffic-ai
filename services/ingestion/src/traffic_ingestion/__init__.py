@@ -2,7 +2,7 @@
 
 Canonical JSON Schemas in packages/contracts are authoritative. This package
 validates payloads before persistence and never changes their fields, except that a
-SimulationRun 1.0.0 payload is relabelled 1.1.0 (versions are per schema; decision 0005).
+SimulationRun 1.0.0/1.1.0 payload is upcast to 1.2.0 (versions are per schema; decisions 0005, 0008).
 """
 
 from .errors import (

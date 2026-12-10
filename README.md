@@ -30,6 +30,11 @@ ports are loopback-only: PostgreSQL on 5433 (avoids a local PostgreSQL on 5432) 
 8000; change `POSTGRES_PORT`/`API_PORT` in `.env` if needed. Run outputs live in the `runs`
 volume. CI (`.github/workflows/ci.yml`) runs these same commands.
 
+### Control a run from the browser
+`npm.cmd ci`, then `npm.cmd run dev:frontend` and open http://127.0.0.1:5173/runs: pick a scenario
+and controller, press **Start and watch**, then pause, resume or stop from the header. The
+dev server forwards API calls to the stack's API on port 8000.
+
 ### Control a run over HTTP
 With the stack up, the API starts SUMO runs itself and stores their data live
 (`docs/interfaces.md`, decision 0006). Runs are paced at 10x real time by default
@@ -38,7 +43,7 @@ With the stack up, the API starts SUMO runs itself and stores their data live
 ```powershell
 $api = "http://127.0.0.1:8000"; $run = [guid]::NewGuid().ToString()
 Invoke-RestMethod -Method Post "$api/v1/runs" -ContentType "application/json" -Body (@{
-    schema_version = "1.1.0"; run_id = $run; scenario_id = "low"; seed = 42
+    schema_version = "1.2.0"; run_id = $run; scenario_id = "low"; controller_type = "fixed_time"; seed = 42
     duration_s = 300; step_length_s = 1; status = "created" } | ConvertTo-Json)
 function Send-RunCommand($action) {
     Invoke-RestMethod -Method Post "$api/v1/runs/$run/commands" -ContentType "application/json" -Body (@{

@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "scenarios": [
+    {
+      "scenario_id": "low",
+      "description": "Light demand on the 3-intersection corridor",
+      "network_id": "corridor-3",
+      "intersections": 3,
+      "demand_vph_per_entry": 180,
+      "seed": 42,
+      "duration_s": 600,
+      "step_length_s": 1,
+      "controller_type": "fixed_time"
+    },
+    {
+      "scenario_id": "medium",
+      "description": "Moderate demand on the 3-intersection corridor",
+      "network_id": "corridor-3",
+      "intersections": 3,
+      "demand_vph_per_entry": 600,
+      "seed": 42,
+      "duration_s": 600,
+      "step_length_s": 1,
+      "controller_type": "fixed_time"
+    }
+  ],
+  "controllers": [
+    {
+      "controller_type": "fixed_time",
+      "description": "Static signal programs from netconvert; no runtime commands"
+    }
+  ]
+}

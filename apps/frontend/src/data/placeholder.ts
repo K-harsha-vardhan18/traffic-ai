@@ -26,7 +26,6 @@ export type QueuePoint = { simulation_time_s: number } & Record<string, number>;
 export interface DashboardData {
   synthetic: true;
   run: SimulationRun;
-  recentRuns: SimulationRun[];
   observations: TrafficObservation[];
   signals: SignalSnapshot[];
   summary: RunSummary;
@@ -36,7 +35,6 @@ export interface DashboardData {
 export const placeholder: DashboardData = {
   synthetic: true,
   run: raw.run as SimulationRun,
-  recentRuns: raw.recentRuns as SimulationRun[],
   observations: raw.observations as TrafficObservation[],
   signals: raw.signals,
   summary: raw.summary,

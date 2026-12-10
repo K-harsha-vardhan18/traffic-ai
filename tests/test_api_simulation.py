@@ -96,6 +96,10 @@ def test_commands_work_over_http_with_sumo(api):
     assert summary["status"] == "completed"
     assert summary["departed_vehicles"] > 0
     assert summary["teleports_started"] == 0
+    # Decision 0008: the stored run and the effective config agree on the controller.
+    metadata = json.loads((api.runs_dir / run_id / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["config"]["controller"]["type"] == "fixed_time"
+    assert api.get(f"/v1/runs/{run_id}").json()["controller_type"] == "fixed_time"
 
 
 def test_stop_over_http_ends_sumo(api):

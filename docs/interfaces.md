@@ -7,7 +7,9 @@ The forecasting and optimization transports are still proposed.
 
 | Producer → consumer | Transport | Contract / behavior |
 | --- | --- | --- |
-| UI → API | POST /v1/runs (implemented) | SimulationRun with status=created; 201 after persistence, 200 for an identical repeat |
+| UI → API | POST /v1/runs (implemented) | SimulationRun 1.2.0 (with `controller_type`, decision 0008) with status=created; 201 after persistence, 200 for an identical repeat; 1.0.0/1.1.0 accepted and upcast with `fixed_time` |
+| UI → API | GET /v1/scenarios (implemented) | ScenarioCatalog: registered scenarios and controllers, read from the registries on each call (decision 0008) |
+| UI → API | GET /v1/runs?status=&limit= (implemented) | `{"runs": [SimulationRun…], "live_run_ids": [uuid…]}`, newest first; `live_run_ids` = runs this API process controls (decision 0008) |
 | UI → API → Simulation | POST /v1/runs/{run_id}/commands (implemented) | SimulationCommand; 202 after acceptance, body is the SimulationRun after the command |
 | Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
 | Ingestion → Forecasting | Validated persisted observation query | TrafficObservation records |

@@ -127,6 +127,7 @@ def _run_payload(metadata: dict[str, Any]) -> dict[str, Any]:
             "schema_version": RUN_SCHEMA_VERSION,
             "run_id": metadata["run_id"],
             "scenario_id": config["scenario_id"],
+            "controller_type": config["controller"]["type"],
             "seed": config["seed"],
             "duration_s": config["duration"],
             "step_length_s": config["step_length"],

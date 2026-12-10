@@ -169,3 +169,28 @@ def write_routes(config: Config, path: Path):
     ET.indent(root)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
     return len(vehicles)
+
+
+def scenario_catalog() -> list[dict]:
+    """Registered scenarios for the browser's run form (ScenarioCatalog, decision 0008).
+
+    Built from the YAML files at call time, so a new scenario appears without code changes.
+    """
+    import yaml
+
+    entries = []
+    for name in available_scenarios():
+        config = load_scenario(name)
+        raw = yaml.safe_load((SCENARIO_DIR / f"{name}.yaml").read_text(encoding="utf-8"))
+        entries.append({
+            "scenario_id": name,
+            "description": str(raw.get("description", "")),
+            "network_id": config.network.id,
+            "intersections": config.network.junction_count,
+            "demand_vph_per_entry": config.demand_vph,
+            "seed": config.seed,
+            "duration_s": config.duration,
+            "step_length_s": config.step_length,
+            "controller_type": config.controller.type,
+        })
+    return entries

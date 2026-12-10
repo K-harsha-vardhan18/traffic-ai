@@ -32,6 +32,7 @@ RUN_FIELDS = (
     "schema_version",
     "run_id",
     "scenario_id",
+    "controller_type",
     "seed",
     "duration_s",
     "step_length_s",
@@ -41,8 +42,11 @@ RUN_FIELDS = (
 RUN_STATUSES = frozenset(
     {"created", "running", "paused", "completed", "failed", "cancelled"}
 )
-# SimulationRun 1.0.0 had no "paused"; such payloads are upcast to 1.1.0.
-LEGACY_RUN_STATUSES = {"1.0.0": RUN_STATUSES - {"paused"}}
+# Older SimulationRun versions and the statuses they had; such payloads are upcast.
+# 1.0.0 had no "paused" (decision 0005); neither had controller_type (decision 0008).
+LEGACY_RUN_STATUSES = {"1.0.0": RUN_STATUSES - {"paused"}, "1.1.0": RUN_STATUSES}
+# Before 1.2.0 fixed_time was the only registered controller, so it is exact for older runs.
+LEGACY_CONTROLLER_TYPE = "fixed_time"
 MAX_POSTGRES_BIGINT = 2**63 - 1
 MAX_POSTGRES_INTEGER = 2**31 - 1
 
@@ -140,8 +144,9 @@ def validate_run(
 ) -> dict[str, Any]:
     """Validate and normalize one SimulationRun payload to the current version.
 
-    A 1.0.0 payload is checked against the 1.0.0 status set, then relabelled
-    (decision 0005). The result always carries the current schema_version.
+    1.0.0 and 1.1.0 payloads are checked against their own rules, then upcast:
+    relabelled, with controller_type "fixed_time" (decisions 0005 and 0008). The
+    result always carries the current schema_version.
     """
     if not isinstance(payload, Mapping):
         raise ContractValidationError("SimulationRun payload must be an object")
@@ -154,6 +159,11 @@ def validate_run(
                 f"SimulationRun {data['schema_version']} has no status {data['status']!r}; "
                 f"use schema_version {RUN_SCHEMA_VERSION}"
             )
+        if "controller_type" in data:
+            raise ContractValidationError(
+                f"SimulationRun {version} has no controller_type; use schema_version {RUN_SCHEMA_VERSION}"
+            )
+        data["controller_type"] = LEGACY_CONTROLLER_TYPE
         data["schema_version"] = RUN_SCHEMA_VERSION
     validate_contract(RUN_SCHEMA, data, explicit_schema_dir)
 

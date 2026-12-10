@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:traffic-ai:SimulationRun:1.1.0",
+  "$id": "urn:traffic-ai:SimulationRun:1.2.0",
   "title": "SimulationRun",
   "type": "object",
   "additionalProperties": false,
@@ -8,6 +8,7 @@
     "schema_version",
     "run_id",
     "scenario_id",
+    "controller_type",
     "seed",
     "duration_s",
     "step_length_s",
@@ -15,7 +16,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.1.0"
+      "const": "1.2.0"
     },
     "run_id": {
       "type": "string",
@@ -24,6 +25,11 @@
     "scenario_id": {
       "type": "string",
       "minLength": 1
+    },
+    "controller_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Registered controller name (decision 0008); validated against the registry, not an enum here."
     },
     "seed": {
       "type": "integer",

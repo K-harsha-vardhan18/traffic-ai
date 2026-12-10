@@ -82,7 +82,9 @@ export function QueueChart({ points, series }: { points: QueuePoint[]; series: s
   const yMax = Math.max(1, ...points.flatMap((p) => series.map((id) => p[id] ?? 0)));
   const x = (t: number) => pad.left + ((t - t0) / Math.max(1, t1 - t0)) * (width - pad.left - pad.right);
   const y = (v: number) => height - pad.bottom - (v / yMax) * (height - pad.top - pad.bottom);
-  const yTicks = [0, Math.round(yMax / 2), yMax];
+  // Distinct ticks only: with a maximum of 1 the midpoint rounds to 1 too (duplicate React keys).
+  const yTicks = [...new Set([0, Math.round(yMax / 2), yMax])];
+  const xTicks = [...new Set([t0, Math.round((t0 + t1) / 2), t1])];
 
   return (
     <div>
@@ -96,7 +98,7 @@ export function QueueChart({ points, series }: { points: QueuePoint[]; series: s
                   className="fill-slate-500 text-[10px]">{tick}</text>
           </g>
         ))}
-        {[t0, (t0 + t1) / 2, t1].map((t) => (
+        {xTicks.map((t) => (
           <text key={t} x={x(t)} y={height - 6} textAnchor="middle" className="fill-slate-500 text-[10px]">
             {Math.round(t)} s
           </text>

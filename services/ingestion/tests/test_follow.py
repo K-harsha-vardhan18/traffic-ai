@@ -55,7 +55,7 @@ def write_json(path: Path, value) -> None:
 
 def metadata(duration=10):
     return {"run_id": RUN, "config": {"scenario_id": "test", "seed": 1, "duration": duration,
-                                      "step_length": 1}}
+                                      "step_length": 1, "controller": {"type": "fixed_time"}}}
 
 
 def rows_for(make_observation, t):
@@ -176,8 +176,8 @@ def test_follower_registers_current_run_version(db, tmp_path, make_observation):
     write_json(run_dir / "metadata.json", metadata())
     write_json(run_dir / "summary.json", {"run_id": RUN, "status": "completed", "error": None})
     follow_run(db, run_dir, poll_interval_s=0.01)
-    stored = db.execute("SELECT schema_version FROM simulation_runs WHERE run_id = %s", (RUN,)).fetchone()
-    assert stored["schema_version"] == "1.1.0"
+    stored = db.execute("SELECT schema_version, controller_type FROM simulation_runs WHERE run_id = %s", (RUN,)).fetchone()
+    assert (stored["schema_version"], stored["controller_type"]) == ("1.2.0", "fixed_time")
 
 
 def test_run_that_never_started(db, tmp_path):

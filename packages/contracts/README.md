@@ -5,12 +5,13 @@ the end of `$id`:
 
 | Schema | Version |
 | --- | --- |
-| SimulationRun | 1.1.0 (adds status `paused`) |
+| SimulationRun | 1.2.0 (adds `controller_type`, decision 0008; 1.1.0 added status `paused`) |
 | SimulationCommand | 1.1.0 (adds actions `pause`, `resume`) |
 | TrafficObservation | 1.0.0 |
 | TrafficForecast | 1.0.0 |
 | SignalDecision | 1.0.0 |
 | SimulationUpdate | 1.0.0 (live WebSocket and `updates.jsonl` replay; decision 0007) |
+| ScenarioCatalog | 1.0.0 (`GET /v1/scenarios`; decision 0008) |
 
 Fixtures are `fixtures/<Name>.json` plus optional variants `fixtures/<Name>.<variant>.json`;
 the contract tests validate all of them.

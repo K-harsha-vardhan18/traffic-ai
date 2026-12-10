@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import { sendCommand } from '../api';
+import type { CommandAction } from '../contracts';
 import { DashboardProvider, useDashboard } from '../live/DashboardContext';
 import { StatusBadge, SyntheticBadge, formatClock } from './ui';
 
@@ -23,6 +25,8 @@ export function Layout() {
   return (
     <DashboardProvider>
       <Shell />
+      {/* New pages start at the top; back/forward restore the previous position. */}
+      <ScrollRestoration />
     </DashboardProvider>
   );
 }
@@ -43,6 +47,47 @@ function LiveBadge() {
       {live.phase === 'live' && <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden />}
       {label}
     </span>
+  );
+}
+
+function RunControls() {
+  const { view, live, watchedRunId } = useDashboard();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!watchedRunId || view.source !== 'live' || live.phase !== 'live') return null;
+  if (view.status !== 'running' && view.status !== 'paused') return null;
+
+  const act = async (action: CommandAction) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await sendCommand(watchedRunId, action);   // the live stream reports the new status
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const button = 'rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-40';
+  return (
+    <div className="flex items-center gap-2">
+      {view.status === 'running' ? (
+        <button type="button" disabled={busy} onClick={() => act('pause')}
+                className={`${button} border-amber-500/60 text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40`}>
+          Pause
+        </button>
+      ) : (
+        <button type="button" disabled={busy} onClick={() => act('resume')}
+                className={`${button} border-emerald-500/60 text-emerald-800 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40`}>
+          Resume
+        </button>
+      )}
+      <button type="button" disabled={busy} onClick={() => act('stop')}
+              className={`${button} border-rose-500/60 text-rose-800 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40`}>
+        Stop
+      </button>
+      {error && <span role="alert" className="max-w-xs text-xs text-rose-700 dark:text-rose-400">{error}</span>}
+    </div>
   );
 }
 
@@ -109,6 +154,7 @@ function Shell() {
             )}
             {watchedRunId ? (
               <>
+                <RunControls />
                 <LiveBadge />
                 <button type="button" onClick={stopWatching}
                         className="text-xs text-slate-600 underline hover:text-slate-900 dark:text-slate-300 dark:hover:text-white">

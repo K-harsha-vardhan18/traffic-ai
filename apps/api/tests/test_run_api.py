@@ -60,11 +60,12 @@ def test_create_get_and_repeat(client):
     assert conflict.status_code == 409
 
 
-def test_create_accepts_1_0_0_and_answers_1_1_0(client):
-    run = new_run(schema_version="1.0.0")
+@pytest.mark.parametrize("version", ["1.0.0", "1.1.0"])
+def test_older_run_versions_are_upcast(client, version):
+    run = {k: v for k, v in new_run().items() if k != "controller_type"} | {"schema_version": version}
     response = client.post("/v1/runs", json=run)
     assert response.status_code == 201
-    assert response.json()["schema_version"] == "1.1.0"
+    assert (response.json()["schema_version"], response.json()["controller_type"]) == ("1.2.0", "fixed_time")
 
 
 @pytest.mark.parametrize("change", [
@@ -73,6 +74,7 @@ def test_create_accepts_1_0_0_and_answers_1_1_0(client):
     {"duration_s": 10.5},                       # not a whole number of steps
     {"unknown": True},
     {"schema_version": "2.0.0"},
+    {"controller_type": "no-such-controller"},   # not registered (decision 0008)
 ])
 def test_invalid_runs_are_422(client, change):
     response = client.post("/v1/runs", json=new_run() | change)

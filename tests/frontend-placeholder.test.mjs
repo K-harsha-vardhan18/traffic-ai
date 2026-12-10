@@ -17,11 +17,8 @@ test('placeholder data is labelled synthetic', () => {
   assert.match(data._note, /^SYNTHETIC/);
 });
 
-test('placeholder runs are valid SimulationRun payloads', () => {
-  for (const run of [data.run, ...data.recentRuns]) {
-    assert.equal(validateRun(run), true, JSON.stringify(validateRun.errors));
-  }
-  assert.equal(new Set(data.recentRuns.map((run) => run.run_id)).size, data.recentRuns.length);
+test('placeholder run is a valid SimulationRun payload', () => {
+  assert.equal(validateRun(data.run), true, JSON.stringify(validateRun.errors));
 });
 
 test('placeholder observations are valid TrafficObservation payloads', () => {
