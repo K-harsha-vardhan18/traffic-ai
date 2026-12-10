@@ -24,8 +24,17 @@ def binary(name):
 
 
 class TraCIBackend:
-    def __init__(self, directory):
+    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False):
         self.directory = Path(directory)
+        # Optional SUMO laneData output (lanedata.xml): SUMO's own per-lane counts, used to
+        # check the KPI calculator independently (decision 0009).
+        self.lane_data_period_s = lane_data_period_s
+        # Optional SUMO tripinfo.xml (per-vehicle waiting time), also for checking KPIs.
+        self.tripinfo_output = tripinfo_output
+        self._lane_length = {}
+        self._stop_line_odometer = {}
+        self._route = {}            # routes do not change (no rerouting), so fetch once
+        self._vehicle_length = {}
         self.connection = None
         self.process = None
         self.log = None
@@ -64,6 +73,12 @@ class TraCIBackend:
         inputs = ET.SubElement(root, "input")
         ET.SubElement(inputs, "net-file", value="network.net.xml")
         ET.SubElement(inputs, "route-files", value="demand.rou.xml")
+        if self.lane_data_period_s:
+            additional = ET.Element("additional")
+            ET.SubElement(additional, "laneData", id="kpi_check", file="lanedata.xml",
+                          period=f"{self.lane_data_period_s:g}", excludeEmpty="false")
+            ET.ElementTree(additional).write(self.directory / "lanedata.add.xml", encoding="utf-8", xml_declaration=True)
+            ET.SubElement(inputs, "additional-files", value="lanedata.add.xml")
         ET.ElementTree(root).write(self.directory / "run.sumocfg", encoding="utf-8", xml_declaration=True)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -74,6 +89,8 @@ class TraCIBackend:
                    "--time-to-teleport", f"{config.time_to_teleport:g}"]
         if config.gui:
             command += ["--start", "true"]
+        if self.tripinfo_output:
+            command += ["--tripinfo-output", str(self.directory / "tripinfo.xml")]
         self.log = (self.directory / "sumo.log").open("w", encoding="utf-8")
         try:
             self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT)
@@ -85,21 +102,62 @@ class TraCIBackend:
             raise
 
     def step(self):
+        from traci import constants as tc
         c = self.connection
         c.simulationStep()
-        return {"time": c.simulation.getTime(), "departed": list(c.simulation.getDepartedIDList()),
-                "arrived": list(c.simulation.getArrivedIDList()),
+        departed = list(c.simulation.getDepartedIDList())
+        arrived = list(c.simulation.getArrivedIDList())
+        # One subscription per vehicle, then one round trip per step for all of them
+        # (individual getters per vehicle made runs about 3x slower).
+        for vehicle in departed:
+            c.vehicle.subscribe(vehicle, (tc.VAR_SPEED, tc.VAR_ROAD_ID, tc.VAR_LANEPOSITION,
+                                          tc.VAR_DISTANCE, tc.VAR_ROUTE_INDEX))
+        state = c.vehicle.getAllSubscriptionResults()
+        lanes = {}
+        for lane in sorted(self.lanes):
+            ids = list(c.lane.getLastStepVehicleIDs(lane))
+            length = self._lane_length.setdefault(lane, c.lane.getLength(lane))
+            for vehicle in ids:
+                # Odometer reading at this lane's stop line, to tell later whether the
+                # vehicle's back is still on the approach while it crosses the junction.
+                values = state[vehicle]
+                self._stop_line_odometer[vehicle] = values[tc.VAR_DISTANCE] + length - values[tc.VAR_LANEPOSITION]
+            lanes[lane] = {"vehicle_count": len(ids),
+                           "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),
+                           "mean_speed_mps": c.lane.getLastStepMeanSpeed(lane),
+                           "waiting_time_s": c.lane.getWaitingTime(lane),
+                           "occupancy_percent": c.lane.getLastStepOccupancy(lane),
+                           # Who is on the lane: arrivals, departures and per-vehicle delay (KPIs).
+                           "vehicle_ids": ids}
+        halted, in_junction = [], {}
+        signalized = set(self.junctions)
+        for vehicle, values in state.items():
+            if values[tc.VAR_SPEED] < 0.1:                 # SUMO's halting threshold
+                halted.append(vehicle)
+            road = values[tc.VAR_ROAD_ID]
+            # Internal edges are ":<junction>_<n>". While crossing, the route index still
+            # points at the approach the vehicle came from (decision 0009).
+            if road.startswith(":") and road[1:].rsplit("_", 1)[0] in signalized:
+                route = self._route.get(vehicle) or self._route.setdefault(vehicle, c.vehicle.getRoute(vehicle))
+                length = self._vehicle_length.get(vehicle) or self._vehicle_length.setdefault(vehicle, c.vehicle.getLength(vehicle))
+                past_stop_line = values[tc.VAR_DISTANCE] - self._stop_line_odometer.get(vehicle, float("-inf"))
+                in_junction[vehicle] = {"approach": route[values[tc.VAR_ROUTE_INDEX]],
+                                        "back_on_approach": past_stop_line < length}
+        for vehicle in arrived:
+            for cache in (self._stop_line_odometer, self._route, self._vehicle_length):
+                cache.pop(vehicle, None)
+        return {"time": c.simulation.getTime(), "departed": departed,
+                "arrived": arrived,
                 "teleport_started_ids": list(c.simulation.getStartingTeleportIDList()),
                 "colliding_vehicle_ids": list(c.simulation.getCollidingVehiclesIDList()),
                 "signals": {j: {"phase": c.trafficlight.getPhase(j), "state": c.trafficlight.getRedYellowGreenState(j),
                                 "next_switch": c.trafficlight.getNextSwitch(j),
                                 "spent": c.trafficlight.getSpentDuration(j)} for j in self.junctions},
-                "lanes": {lane: {"vehicle_count": c.lane.getLastStepVehicleNumber(lane),
-                                  "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),
-                                  "mean_speed_mps": c.lane.getLastStepMeanSpeed(lane),
-                                  "waiting_time_s": c.lane.getWaitingTime(lane),
-                                  "occupancy_percent": c.lane.getLastStepOccupancy(lane)} for lane in sorted(self.lanes)},
-                "halted_vehicle_ids": [v for v in c.vehicle.getIDList() if c.vehicle.getSpeed(v) < 0.1]}
+                "lanes": lanes,
+                "halted_vehicle_ids": halted,
+                # Vehicles inside a signalized junction: the approach (edge id) they came from and
+                # whether their back is still on it (SUMO then still counts them on that lane).
+                "junction_vehicles": in_junction}
 
     def apply(self, commands):
         """Send already-validated controller commands to SUMO."""

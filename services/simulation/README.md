@@ -164,6 +164,10 @@ even if vehicles remain queued.
 - observations.jsonl: ONLY canonical TrafficObservation v1 fields, validated with format
   checking before output. Schema is loaded from packages/contracts in an editable install;
   wheel users must supply `--schema` with the canonical schema path.
+- kpis.json: traffic KPIs per lane, approach, intersection and network for each window
+  (`--kpi-window`, default 300 s): arrival and departure rates, throughput, queue mean/max,
+  halted vehicle-seconds and mean delay. Definitions and how they are checked against SUMO's
+  own laneData and tripinfo output: decision 0009 (`traffic_simulation.kpis`).
 - updates.jsonl: one `SimulationUpdate` 1.0.0 per step (plus status changes), the same
   messages the API's live WebSocket sends (decision 0007): signal phase/state/timings per
   intersection, lane values equal to that step's observations, and run totals. Built in
