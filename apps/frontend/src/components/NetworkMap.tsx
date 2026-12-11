@@ -1,20 +1,14 @@
 import type { NetworkLayout } from '../data/networks';
+import { CONGESTION_LEVELS, congestionLevel, intersectionCongestion, levelInfo } from '../data/congestion';
 import type { LaneView } from '../data/view';
-
-// Queue colour scale for incoming lanes (vehicles queued on the lane).
-export const QUEUE_BANDS = [
-  { max: 0, colour: '#16a34a', label: '0' },
-  { max: 2, colour: '#84cc16', label: '1–2' },
-  { max: 4, colour: '#f59e0b', label: '3–4' },
-  { max: Infinity, colour: '#dc2626', label: '5+' },
-];
 
 // Lanes without data (outgoing lanes, or no run): muted, so measured lanes stand out.
 const NO_DATA = '#64748b';
 
-function queueColour(queue: number | undefined): string {
-  if (queue === undefined) return NO_DATA;
-  return QUEUE_BANDS.find((band) => queue <= band.max)!.colour;
+/** An edge takes the level of its worst lane, the same rule as an intersection (decision 0011). */
+function queueColour(worstLaneQueue: number | undefined): string {
+  if (worstLaneQueue === undefined) return NO_DATA;
+  return levelInfo(congestionLevel(worstLaneQueue)).colour;
 }
 
 export function NetworkMap({ layout, observations = [], selected, onSelect }: {
@@ -26,6 +20,7 @@ export function NetworkMap({ layout, observations = [], selected, onSelect }: {
   const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
   const queueByLane = new Map(observations.map((o) => [o.lane_id, o.queue_length_vehicles]));
   const signals = layout.nodes.filter((node) => node.kind === 'signal');
+  const congestion = new Map(intersectionCongestion(observations).map((entry) => [entry.intersectionId, entry]));
 
   // Sizes scale with the junction spacing, so any grid size draws the same way.
   const spacing = Math.min(...layout.edges.map((e) => e.length_m));
@@ -64,15 +59,16 @@ export function NetworkMap({ layout, observations = [], selected, onSelect }: {
         const trim = (q.kind === 'signal' ? radius * 1.25 : road * 0.3) / len;
         const queues = edge.lanes.map((lane) => queueByLane.get(lane)).filter((v): v is number => v !== undefined);
         const queue = queues.length ? queues.reduce((a, b) => a + b, 0) : undefined;
+        const worstLane = queues.length ? Math.max(...queues) : undefined;
         const x1 = p.x + ox + dx * trim; const y1 = -p.y + oy + dy * trim;
         const x2 = q.x + ox - dx * trim; const y2 = -q.y + oy - dy * trim;
         return (
           <g key={edge.id}>
-            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={queueColour(queue)} strokeWidth={road * 0.32} strokeLinecap="round">
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={queueColour(worstLane)} strokeWidth={road * 0.32} strokeLinecap="round">
               <title>{`${edge.id} (${edge.from} → ${edge.to}, ${edge.length_m} m)${queue === undefined ? '' : `: queue ${queue} veh`}`}</title>
             </line>
             {/* Arrow tip at the downstream end shows the direction of travel. */}
-            <circle cx={x2} cy={y2} r={road * 0.22} fill={queueColour(queue)} />
+            <circle cx={x2} cy={y2} r={road * 0.22} fill={queueColour(worstLane)} />
           </g>
         );
       })}
@@ -95,17 +91,31 @@ export function NetworkMap({ layout, observations = [], selected, onSelect }: {
 
       {signals.map((node) => {
         const isSelected = node.id === selected;
-        const total = observations.filter((o) => o.intersection_id === node.id).reduce((s, o) => s + o.queue_length_vehicles, 0);
+        const state = congestion.get(node.id);
+        const info = state && levelInfo(state.level);
         return (
           <g key={node.id} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined}
-             aria-label={`Intersection ${node.id}${observations.length ? `, queue ${total} vehicles` : ''}`}
+             aria-label={`Intersection ${node.id}${state && info
+               ? `, ${info.label.toLowerCase()}: longest queue ${state.worstQueue} vehicles, total ${state.totalQueue}` : ''}`}
              aria-pressed={onSelect ? isSelected : undefined}
+             data-congestion={state?.level}
              className={onSelect ? 'cursor-pointer focus:outline-none' : undefined}
              onClick={() => onSelect?.(node.id)}
              onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect?.(node.id); } }}>
-            <circle cx={node.x} cy={-node.y} r={radius} strokeWidth={radius * (isSelected ? 0.3 : 0.16)}
-                    className={isSelected ? 'fill-white stroke-sky-600 dark:fill-slate-900 dark:stroke-sky-400'
-                                          : 'fill-white stroke-slate-800 dark:fill-slate-900 dark:stroke-slate-200'} />
+            {state && info && <title>{`${node.id}: ${info.label} (longest queue ${state.worstQueue} veh on ${state.worstLaneId})`}</title>}
+            {/* Congestion halo: busy and congested intersections stand out; congested ones pulse. */}
+            {state && info && state.level !== 'free' && (
+              <circle cx={node.x} cy={-node.y} r={radius * (state.level === 'congested' ? 1.75 : 1.5)} fill={info.colour}
+                      fillOpacity={state.level === 'congested' ? 0.35 : 0.25}
+                      className={state.level === 'congested' ? 'motion-safe:animate-pulse' : undefined} />
+            )}
+            {isSelected && (
+              <circle cx={node.x} cy={-node.y} r={radius * 1.32} fill="none" strokeWidth={radius * 0.14}
+                      className="stroke-sky-600 dark:stroke-sky-400" />
+            )}
+            <circle cx={node.x} cy={-node.y} r={radius} strokeWidth={radius * (info ? 0.24 : 0.16)}
+                    stroke={info?.colour}
+                    className={info ? 'fill-white dark:fill-slate-900' : 'fill-white stroke-slate-800 dark:fill-slate-900 dark:stroke-slate-200'} />
             <text x={node.x} y={-node.y} textAnchor="middle" dominantBaseline="central" fontSize={font} fontWeight={600}
                   className="fill-slate-900 dark:fill-slate-100">{node.id}</text>
           </g>
@@ -118,10 +128,10 @@ export function NetworkMap({ layout, observations = [], selected, onSelect }: {
 export function QueueLegend() {
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-      <li className="font-medium">Queue (veh):</li>
-      {QUEUE_BANDS.map((band) => (
-        <li key={band.label} className="flex items-center gap-1.5">
-          <span className="h-1.5 w-5 rounded-full" style={{ backgroundColor: band.colour }} />{band.label}
+      <li className="font-medium">Longest lane queue (veh):</li>
+      {CONGESTION_LEVELS.map((band) => (
+        <li key={band.level} className="flex items-center gap-1.5">
+          <span className="h-1.5 w-5 rounded-full" style={{ backgroundColor: band.colour }} />{band.label} {band.range}
         </li>
       ))}
       <li className="flex items-center gap-1.5">

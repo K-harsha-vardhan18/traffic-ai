@@ -1,10 +1,14 @@
 import { IntersectionCard, LaneTable, QueueChart } from '../components/traffic';
 import { Card, KpiTile, formatClock } from '../components/ui';
+import { congestionCounts, intersectionCongestion } from '../data/congestion';
 import { useDashboard } from '../live/DashboardContext';
 
 export function Overview() {
   const { view } = useDashboard();
   const { lanes, signals, totals, queueHistory, intersectionIds } = view;
+  const congestion = intersectionCongestion(lanes);
+  const counts = congestionCounts(congestion);
+  const congestedIds = congestion.filter((c) => c.level === 'congested').map((c) => c.intersectionId);
   const meanQueue = lanes.reduce((sum, lane) => sum + lane.queue_length_vehicles, 0) / Math.max(1, lanes.length);
   const vehiclesNow = lanes.reduce((sum, lane) => sum + lane.vehicle_count, 0);
 
@@ -19,13 +23,15 @@ export function Overview() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <KpiTile label="Vehicles on lanes" value={String(vehiclesNow)} hint={`${totals.departed} departed so far`} />
         <KpiTile label="Completed trips" value={String(totals.completed)} />
         <KpiTile label="Mean queue / lane" value={meanQueue.toFixed(1)} unit="veh" />
         <KpiTile label="Avg wait (completed)" value={totals.avgWaitS === null ? '–' : totals.avgWaitS.toFixed(1)}
                  unit={totals.avgWaitS === null ? undefined : 's'} />
         <KpiTile label="Teleports / collisions" value={`${totals.teleports} / ${totals.collisions}`} hint="Tracked in every run" />
+        <KpiTile label="Congested intersections" value={`${counts.congested} / ${congestion.length}`}
+                 hint={congestedIds.length ? congestedIds.join(', ') : `${counts.busy} busy`} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

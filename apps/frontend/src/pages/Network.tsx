@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { NetworkMap, QueueLegend, connections } from '../components/NetworkMap';
-import { SignalHeads, approachLabel } from '../components/traffic';
+import { CongestionBadge, SignalHeads, approachLabel } from '../components/traffic';
 import { Card } from '../components/ui';
+import { intersectionCongestion } from '../data/congestion';
 import { networks } from '../data/networks';
 import { useDashboard } from '../live/DashboardContext';
 
@@ -34,6 +35,7 @@ export function Network() {
   const current = signalIds.includes(selected) ? selected : signalIds[0];
   const signal = hasData ? data.signals.find((s) => s.intersection_id === current) : undefined;
   const approaches = observations.filter((o) => o.intersection_id === current);
+  const [congestion] = intersectionCongestion(approaches);
   const links = connections(layout);
 
   return (
@@ -65,13 +67,13 @@ export function Network() {
           <div className="mt-3"><QueueLegend /></div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             Each road carries one line per direction, on the right-hand side; the dot marks the downstream end.
-            {hasData ? ` Incoming lanes are coloured by queue length (${data.source === 'live' ? 'live run' : 'synthetic placeholder data'}).`
+            {hasData ? ` Incoming lanes are coloured by queue length; each intersection takes the colour of its longest lane queue, and busy or congested ones get a halo (${data.source === 'live' ? 'live run' : 'synthetic placeholder data'}).`
                      : ' Generator preview: no run data for this network.'}
             {' '}Select an intersection for details.
           </p>
         </Card>
 
-        <Card title={`Intersection ${current}`}>
+        <Card title={`Intersection ${current}`} action={congestion && <CongestionBadge congestion={congestion} />}>
           {signal ? (
             <div className="mb-4 space-y-1.5">
               <SignalHeads state={signal.state} />

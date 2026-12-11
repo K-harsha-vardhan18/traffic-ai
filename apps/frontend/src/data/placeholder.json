@@ -19,8 +19,8 @@
       "lane_id": "W_J1_0",
       "simulation_time_s": 1260,
       "interval_s": 1,
-      "vehicle_count": 9,
-      "queue_length_vehicles": 6,
+      "vehicle_count": 22,
+      "queue_length_vehicles": 18,
       "mean_speed_mps": 1.8
     },
     {
@@ -79,8 +79,8 @@
       "lane_id": "N2_J2_0",
       "simulation_time_s": 1260,
       "interval_s": 1,
-      "vehicle_count": 7,
-      "queue_length_vehicles": 5,
+      "vehicle_count": 11,
+      "queue_length_vehicles": 9,
       "mean_speed_mps": 2.4
     },
     {
@@ -340,38 +340,38 @@
     },
     {
       "simulation_time_s": 1210,
-      "J1": 8,
+      "J1": 12,
       "J2": 6,
       "J3": 5
     },
     {
       "simulation_time_s": 1220,
-      "J1": 10,
+      "J1": 15,
       "J2": 6,
       "J3": 4
     },
     {
       "simulation_time_s": 1230,
-      "J1": 9,
+      "J1": 17,
       "J2": 7,
       "J3": 5
     },
     {
       "simulation_time_s": 1240,
-      "J1": 11,
-      "J2": 7,
+      "J1": 19,
+      "J2": 9,
       "J3": 3
     },
     {
       "simulation_time_s": 1250,
-      "J1": 12,
-      "J2": 8,
+      "J1": 21,
+      "J2": 12,
       "J3": 5
     },
     {
       "simulation_time_s": 1260,
-      "J1": 11,
-      "J2": 8,
+      "J1": 22,
+      "J2": 14,
       "J3": 6
     }
   ]

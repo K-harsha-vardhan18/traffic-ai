@@ -17,7 +17,12 @@ Pages: Overview, Network, Runs, Analytics (plus a not-found page).
 The Network page draws the road network in SVG (`src/components/NetworkMap.tsx`) from layouts
 written by the simulation's generator (`src/data/networks/*.json`; see
 `services/simulation/README.md`). One line per direction on each road, incoming lanes coloured
-by queue; click or press Enter on an intersection for its details. The same component draws the
+by queue; click or press Enter on an intersection for its details.
+
+Congestion indicators (step 16, decision 0011): each intersection is green, yellow or red by its
+longest incoming-lane queue (0–7, 8–15, 16+ vehicles; `src/data/congestion.ts`). Busy and
+congested intersections get a halo on the map (congested ones pulse), and on the Overview a
+badge and border. The lanes use the same three colours. The same component draws the
 3-intersection corridor and a 3 x 4 grid preview.
 
 Placeholder data: Everything shown is
