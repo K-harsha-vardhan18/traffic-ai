@@ -33,7 +33,9 @@ volume. CI (`.github/workflows/ci.yml`) runs these same commands.
 ### Control a run from the browser
 `npm.cmd ci`, then `npm.cmd run dev:frontend` and open http://127.0.0.1:5173/runs: pick a scenario
 and controller, press **Start and watch**, then pause, resume or stop from the header. The
-dev server forwards API calls to the stack's API on port 8000.
+dev server forwards API calls to the stack's API on port 8000. **Analytics** (or **Charts** in
+the run list) shows queue length, arrival rate vs throughput and mean delay per intersection,
+one point per 60 s window (`TRAFFIC_KPI_WINDOW_S`), refreshed while the run is live.
 
 ### Control a run over HTTP
 With the stack up, the API starts SUMO runs itself and stores their data live
@@ -53,6 +55,7 @@ function Send-RunCommand($action) {
 Send-RunCommand start    # then: pause, resume, stop
 # Watch it live: npm.cmd run dev:frontend, then open http://127.0.0.1:5173/?run=$run
 Invoke-RestMethod "$api/v1/runs/$run"
+Invoke-RestMethod "$api/v1/runs/$run/kpis"   # TrafficKpis: queues, rates, delay per window
 ```
 
 ## Layout

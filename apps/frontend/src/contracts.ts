@@ -79,3 +79,69 @@ export interface ScenarioCatalog {
 
 /** SimulationCommand 1.1.0 */
 export type CommandAction = 'start' | 'pause' | 'resume' | 'stop';
+
+/** TrafficKpis 1.0.0: KPIs per lane, approach, intersection and network over windows (decisions 0009, 0010) */
+export interface TrafficKpis {
+  schema_version: '1.0.0';
+  run_id: string;
+  simulation_time_s: number;
+  window_s: number;
+  step_length_s: number;
+  windows: KpiWindow[];
+  still_on_approach: number;
+}
+
+export interface KpiWindow {
+  index: number;
+  start_s: number;
+  end_s: number;
+  duration_s: number;
+  partial: boolean;
+  lanes: {
+    lane_id: string;
+    intersection_id: string;
+    arrivals: number;
+    departures: number;
+    teleported: number;
+    arrival_rate_vph: number;
+    departure_rate_vph: number;
+    halted_vehicle_s: number;
+    mean_queue_vehicles: number;
+    max_queue_vehicles: number;
+  }[];
+  approaches: KpiApproach[];
+  intersections: KpiIntersection[];
+  network: {
+    approach_arrivals: number;
+    approach_departures: number;
+    throughput_vph: number;
+    mean_delay_s: number | null;
+    mean_queue_vehicles: number;
+  };
+}
+
+export interface KpiApproach {
+  approach_id: string;
+  intersection_id: string;
+  arrivals: number;
+  departures: number;
+  teleported: number;
+  arrival_rate_vph: number;
+  departure_rate_vph: number;
+  halted_vehicle_s: number;
+  mean_delay_s: number | null;   // null when no vehicle cleared the approach in the window
+  delayed_vehicles: number;
+  mean_queue_vehicles: number;
+  max_queue_vehicles: number;
+}
+
+export interface KpiIntersection {
+  intersection_id: string;
+  arrivals: number;
+  departures: number;
+  arrival_rate_vph: number;
+  throughput_vph: number;
+  mean_delay_s: number | null;
+  mean_queue_vehicles: number;
+  max_queue_vehicles: number;
+}

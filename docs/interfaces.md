@@ -18,6 +18,8 @@ The forecasting and optimization transports are still proposed.
 | UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
 | API → UI | WebSocket /v1/runs/{run_id}/live (implemented) | SimulationUpdate, server push only; ≤ 10 msg/s per client, latest wins; final update then close 1000; 4404 unknown run, 4409 not live in this process |
 | Simulation → replay | `updates.jsonl` in each run directory (implemented) | SimulationUpdate, every message in sequence order (same schema as the WebSocket) |
+| UI → API | GET /v1/runs/{run_id}/kpis (implemented) | TrafficKpis 1.0.0 (decision 0010): the in-memory report of a run live in this process (last window partial), else the run's `kpis.json`; 404 unknown run, 409 no KPIs available (not started, or another process's run); gzip for large bodies |
+| Simulation → files | `kpis.json` in each run directory, written before `summary.json` (implemented) | TrafficKpis 1.0.0; CLI windows 300 s (`--kpi-window`), API runs `TRAFFIC_KPI_WINDOW_S` (default 60 s) |
 
 All payloads include their schema's `schema_version` (per schema, see
 `packages/contracts/README.md`) and a UUID run_id. IDs are opaque strings except

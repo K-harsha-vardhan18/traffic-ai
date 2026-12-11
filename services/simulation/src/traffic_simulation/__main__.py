@@ -6,7 +6,7 @@ import sys
 
 from .backend import TraCIBackend
 from .controllers import CONTROLLERS
-from .kpis import KpiCollector
+from .kpis import KpiCollector, kpi_validator
 from .live import LiveUpdates
 from .observations import validator
 from .runner import Runner
@@ -80,10 +80,15 @@ def main(argv=None):
         finally:
             # Written only after observations.jsonl is closed: its presence tells a
             # follower that no more observation lines will be appended.
-            if kpis is not None:
-                write_json_atomic(directory / "kpis.json", kpis.report())
-            if runner is not None:
-                write_json_atomic(directory / "summary.json", runner.summary())
+            try:
+                if kpis is not None:
+                    # A TrafficKpis document (decision 0010), checked before it is written.
+                    document = kpis.document(runner.run_id)
+                    kpi_validator()(document)
+                    write_json_atomic(directory / "kpis.json", document)
+            finally:
+                if runner is not None:
+                    write_json_atomic(directory / "summary.json", runner.summary())
         print(json.dumps(runner.summary(), indent=2))
         return 0 if runner.state == "completed" else 130
     except Exception as exc:

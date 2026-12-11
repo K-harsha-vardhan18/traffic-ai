@@ -171,6 +171,51 @@ class EdgeCaseTests(unittest.TestCase):
         self.assertEqual(approach_of("N10_J12_1"), "N10_J12")
 
 
+RUN_ID = "00000000-0000-4000-8000-000000000001"
+
+
+class TrafficKpisDocumentTest(unittest.TestCase):
+    """The report as a TrafficKpis 1.0.0 document and its domain checks (decision 0010)."""
+
+    def document(self, steps=6):
+        collector = KpiCollector(LANES, step_length_s=1, window_s=4)
+        for t, w_ids, n_ids, halted in TRACE[:steps]:
+            collector.add_step(t, lanes_at(w_ids, n_ids, halted), halted)
+        return collector.document(RUN_ID)
+
+    def test_document_is_schema_valid(self):
+        import importlib.util
+        if importlib.util.find_spec("jsonschema") is None:
+            self.skipTest("Install jsonschema")
+        from traffic_simulation.kpis import kpi_validator
+        document = self.document()
+        kpi_validator()(document)
+        self.assertEqual((document["schema_version"], document["run_id"], document["simulation_time_s"]),
+                         ("1.0.0", RUN_ID, 6.0))
+        self.assertEqual([(w["start_s"], w["end_s"], w["partial"]) for w in document["windows"]],
+                         [(0, 4, False), (4, 6, True)])
+
+    def test_domain_checks(self):
+        import copy
+        from traffic_simulation.kpis import check_kpis
+        good = self.document()
+        check_kpis(good)
+        breakages = {
+            "duration mismatch": lambda d: d["windows"][0].update(duration_s=3),
+            "longer than the window": lambda d: d["windows"][0].update(end_s=5, duration_s=5),
+            "gap between windows": lambda d: d["windows"][1].update(start_s=5, duration_s=1),
+            "max below mean": lambda d: d["windows"][0]["lanes"][0].update(max_queue_vehicles=0),
+            "unlisted intersection": lambda d: d["windows"][0]["approaches"][0].update(intersection_id="J9"),
+            "duplicate lane": lambda d: d["windows"][0]["lanes"].append(d["windows"][0]["lanes"][0]),
+            "ends after the report time": lambda d: d.update(simulation_time_s=5),
+        }
+        for name, breakage in breakages.items():
+            broken = copy.deepcopy(good)
+            breakage(broken)
+            with self.subTest(name), self.assertRaises(ValueError):
+                check_kpis(broken)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -218,6 +263,8 @@ class SumoLaneDataCheck(unittest.TestCase):
                      for t in ET.parse(Path(directory) / "tripinfo.xml").getroot().iter("tripinfo")}
         report = kpis.report()
         self.assertEqual(len(report["windows"]), 10)
+        from traffic_simulation.kpis import kpi_validator
+        kpi_validator()(kpis.document(runner.run_id))       # a real report is a valid TrafficKpis
         compared = halted_total = 0
         for window in report["windows"]:
             start = round(window["start_s"])

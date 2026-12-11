@@ -57,6 +57,8 @@ services:
       # Simulated seconds per wall-clock second (0 = as fast as possible).
       TRAFFIC_SIM_SPEED: ${TRAFFIC_SIM_SPEED:-10}
       TRAFFIC_MAX_ACTIVE_RUNS: ${TRAFFIC_MAX_ACTIVE_RUNS:-1}
+      # KPI window for chart points, simulated seconds (decision 0010).
+      TRAFFIC_KPI_WINDOW_S: ${TRAFFIC_KPI_WINDOW_S:-60}
     volumes:
       - runs:/runs
     depends_on:

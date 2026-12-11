@@ -4,7 +4,8 @@ import { RouterProvider, createBrowserRouter } from 'react-router';
 import { Layout } from './components/Layout';
 import { Overview } from './pages/Overview';
 import { Network } from './pages/Network';
-import { Analytics, NotFound } from './pages/other';
+import { Analytics } from './pages/Analytics';
+import { NotFound } from './pages/other';
 import { Runs } from './pages/Runs';
 import './index.css';
 

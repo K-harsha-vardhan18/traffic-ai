@@ -14,13 +14,15 @@ from traffic_api.settings import Settings
 
 def test_settings_from_env():
     settings = Settings.from_env({"DATABASE_URL": "postgresql://x", "TRAFFIC_RUNS_DIR": "/runs",
-                                  "TRAFFIC_SIM_SPEED": "0", "TRAFFIC_MAX_ACTIVE_RUNS": "3"})
-    assert settings == Settings("postgresql://x", Path("/runs"), 0.0, 3)
+                                  "TRAFFIC_SIM_SPEED": "0", "TRAFFIC_MAX_ACTIVE_RUNS": "3",
+                                  "TRAFFIC_KPI_WINDOW_S": "120"})
+    assert settings == Settings("postgresql://x", Path("/runs"), 0.0, 3, 120.0)
     assert Settings.from_env({}) == Settings()
 
 
 @pytest.mark.parametrize("env", [{"TRAFFIC_SIM_SPEED": "0.05"}, {"TRAFFIC_SIM_SPEED": "-1"},
-                                 {"TRAFFIC_SIM_SPEED": "inf"}, {"TRAFFIC_MAX_ACTIVE_RUNS": "0"}])
+                                 {"TRAFFIC_SIM_SPEED": "inf"}, {"TRAFFIC_MAX_ACTIVE_RUNS": "0"},
+                                 {"TRAFFIC_KPI_WINDOW_S": "0"}, {"TRAFFIC_KPI_WINDOW_S": "nan"}])
 def test_invalid_settings(env):
     with pytest.raises(ValueError):
         Settings.from_env(env)

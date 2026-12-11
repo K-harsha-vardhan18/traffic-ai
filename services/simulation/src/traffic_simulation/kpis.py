@@ -40,6 +40,41 @@ def approach_of(lane_id: str) -> str:
     return lane_id.rsplit("_", 1)[0]
 
 
+SCHEMA_VERSION = "1.0.0"   # TrafficKpis contract (decision 0010)
+
+
+def check_kpis(document: Mapping[str, Any]) -> None:
+    """TrafficKpis domain rules JSON Schema cannot express; raises ValueError."""
+    previous_end = None
+    for window in document["windows"]:
+        label = f"window {window['index']}"
+        if abs(window["end_s"] - window["start_s"] - window["duration_s"]) > 1e-6:
+            raise ValueError(f"{label}: end_s - start_s != duration_s")
+        if window["duration_s"] > document["window_s"] + 1e-6:
+            raise ValueError(f"{label}: longer than window_s")
+        if previous_end is not None and abs(window["start_s"] - previous_end) > 1e-6:
+            raise ValueError(f"{label}: windows are not contiguous")
+        previous_end = window["end_s"]
+        intersections = {i["intersection_id"] for i in window["intersections"]}
+        for kind, key in (("lanes", "lane_id"), ("approaches", "approach_id"), ("intersections", "intersection_id")):
+            ids = [entry[key] for entry in window[kind]]
+            if len(set(ids)) != len(ids):
+                raise ValueError(f"{label}: duplicate {key}")
+            for entry in window[kind]:
+                if entry["max_queue_vehicles"] + 1e-9 < entry["mean_queue_vehicles"]:
+                    raise ValueError(f"{label}: {entry[key]} max queue below mean queue")
+                if entry["intersection_id"] not in intersections:
+                    raise ValueError(f"{label}: {entry[key]} intersection {entry['intersection_id']} not listed")
+    if previous_end is not None and previous_end > document["simulation_time_s"] + 1e-6:
+        raise ValueError("windows end after simulation_time_s")
+
+
+def kpi_validator():
+    """Validates a TrafficKpis document against the shared schema; raises on failure."""
+    from .observations import repository_root, validator
+    return validator(repository_root() / "packages/contracts/schemas/TrafficKpis.schema.json")
+
+
 def _rate(count: int, duration_s: float) -> float:
     return count / duration_s * 3600 if duration_s > 0 else 0.0
 
@@ -84,6 +119,7 @@ class KpiCollector:
         self._through: dict[str, set[str]] = {a: set() for a in self.approaches}   # approach + junction
         self._delay: dict[str, dict[str, float]] = {a: {} for a in self.approaches}
         self._windows: dict[int, _Window] = {}
+        self.time_s = 0.0
         # Finished delay per vehicle, summed over every intersection it went through.
         self.vehicle_delay_s: dict[str, float] = defaultdict(float)
 
@@ -101,6 +137,7 @@ class KpiCollector:
         """``junction_vehicles``: vehicle -> {"approach": edge id, "back_on_approach": bool} for
         vehicles inside a signalized junction (TraCIBackend reports this)."""
         dt = self.step_length_s
+        self.time_s = float(time_s)
         index = int(math.floor((time_s - dt) / self.window_s + 1e-9))
         window = self._windows.setdefault(index, _Window(index))
         window.steps += 1
@@ -163,6 +200,13 @@ class KpiCollector:
             window.intersections[intersection].queue(intersection_queue[intersection])
 
     # ------------------------------------------------------------ output
+
+    def document(self, run_id: str) -> dict[str, Any]:
+        """The report as a checked TrafficKpis 1.0.0 document (decision 0010)."""
+        document = {"schema_version": SCHEMA_VERSION, "run_id": str(run_id), "simulation_time_s": self.time_s,
+                    **self.report()}
+        check_kpis(document)
+        return document
 
     def report(self) -> dict[str, Any]:
         """All windows so far; the last one is marked partial if it is not complete."""

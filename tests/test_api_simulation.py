@@ -100,6 +100,14 @@ def test_commands_work_over_http_with_sumo(api):
     metadata = json.loads((api.runs_dir / run_id / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["config"]["controller"]["type"] == "fixed_time"
     assert api.get(f"/v1/runs/{run_id}").json()["controller_type"] == "fixed_time"
+    # Decision 0010: real KPIs for all three intersections, served from kpis.json.
+    from traffic_ingestion.contracts import validate_contract
+    kpis = api.get(f"/v1/runs/{run_id}/kpis").json()
+    validate_contract("TrafficKpis.schema.json", kpis)
+    assert kpis == json.loads((api.runs_dir / run_id / "kpis.json").read_text(encoding="utf-8"))
+    assert [w["end_s"] for w in kpis["windows"]] == [60, 120]
+    assert [i["intersection_id"] for i in kpis["windows"][0]["intersections"]] == ["J1", "J2", "J3"]
+    assert sum(i["arrivals"] for w in kpis["windows"] for i in w["intersections"]) > 0
 
 
 def test_stop_over_http_ends_sumo(api):
