@@ -12,9 +12,11 @@ the end of `$id`:
 | SignalDecision | 1.0.0 |
 | SimulationUpdate | 1.0.0 (live WebSocket and `updates.jsonl` replay; decision 0007) |
 | ScenarioCatalog | 1.0.0 (`GET /v1/scenarios`; decision 0008) |
+| TrafficKpis | 1.0.0 (`GET /v1/runs/{run_id}/kpis` and `kpis.json`; decision 0010) |
 
 Fixtures are `fixtures/<Name>.json` plus optional variants `fixtures/<Name>.<variant>.json`;
-the contract tests validate all of them.
+the contract tests validate all of them. `TrafficKpis.json` is a sample report from a
+real 120 s `medium` corridor run (60 s windows) with a placeholder run id.
 
 JSON Schema Draft 2020-12 is the authoritative language-neutral wire format.
 Validate with format checking enabled (UUIDs included). Fixtures are synthetic,

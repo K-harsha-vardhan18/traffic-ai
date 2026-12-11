@@ -2,7 +2,7 @@
 over WebSockets (step 12, decision 0007).
 
 Payloads are the shared contracts: SimulationRun 1.2.0, SimulationCommand 1.1.0, ScenarioCatalog 1.0.0 and
-SimulationUpdate 1.0.0.
+SimulationUpdate 1.0.0 and TrafficKpis 1.0.0 (decision 0010).
 Errors: 404 unknown run, 409 invalid state or reused command_id, 422 invalid payload,
 503 database not configured or unreachable.
 """
@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from fastapi import Body, FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from .live import TERMINAL, LiveHub
@@ -36,6 +37,9 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
         await run_in_threadpool(app.state.runs.shutdown)
 
     app = FastAPI(title="Predictive Traffic Management System", version="0.2.0", lifespan=lifespan)
+
+    # KPI reports reach several hundred KB for long runs; JSON compresses about tenfold.
+    app.add_middleware(GZipMiddleware, minimum_size=4096)
 
     for error, status in ERROR_STATUS.items():
         async def handler(request: Request, exc: Exception, status: int = status) -> JSONResponse:
@@ -78,6 +82,12 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
     def command(request: Request, run_id: str, payload: Any = Body(...)) -> dict[str, Any]:
         """Apply a SimulationCommand (start, pause, resume, stop); returns the run after it."""
         return runs(request).handle_command(run_id, payload)
+
+    @app.get("/v1/runs/{run_id}/kpis")
+    def kpis(request: Request, run_id: str) -> dict[str, Any]:
+        """TrafficKpis 1.0.0 (decision 0010): live from memory for a run this process controls,
+        else the run's kpis.json. 404 unknown run, 409 no KPIs available."""
+        return runs(request).kpis(run_id)
 
     @app.websocket("/v1/runs/{run_id}/live")
     async def live(websocket: WebSocket, run_id: str) -> None:

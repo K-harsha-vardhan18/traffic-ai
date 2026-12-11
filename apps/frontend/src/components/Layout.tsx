@@ -171,7 +171,10 @@ function Shell() {
         </header>
         {watchedRunId && live.phase === 'error' && (
           <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 md:px-6 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
-            {live.message} {!isLive && 'Showing synthetic placeholder data instead.'}
+            {live.message}{live.message && !/[.!?]$/.test(live.message) ? '. ' : ' '}
+            {!isLive && (location.pathname === '/analytics'
+              ? 'Charts below come from the run’s recorded KPIs.'
+              : 'Showing synthetic placeholder data instead.')}
           </div>
         )}
         {watchedRunId && live.phase === 'connecting' && (

@@ -9,7 +9,7 @@
     "dev:frontend": "npm run dev --workspace @traffic-ai/frontend",
     "build:frontend": "npm run build --workspace @traffic-ai/frontend",
     "check:frontend": "npm run typecheck --workspace @traffic-ai/frontend",
-    "test:contracts": "node --test tests/contracts.test.mjs tests/frontend-placeholder.test.mjs"
+    "test:contracts": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/contracts.test.mjs tests/frontend-placeholder.test.mjs tests/frontend-kpis.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:TrafficKpis:1.0.0",
+  "title": "TrafficKpis",
+  "description": "Traffic KPIs per lane, approach, intersection and network over fixed windows of simulated time (definitions: decision 0009; contract: decision 0010). Served by GET /v1/runs/{run_id}/kpis and written as a run's kpis.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "simulation_time_s",
+    "window_s",
+    "step_length_s",
+    "windows",
+    "still_on_approach"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "simulation_time_s": {
+      "type": "number",
+      "minimum": 0
+    },
+    "window_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "step_length_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "windows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/window"
+      }
+    },
+    "still_on_approach": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "start_s",
+        "end_s",
+        "duration_s",
+        "partial",
+        "lanes",
+        "approaches",
+        "intersections",
+        "network"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration_s": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lane"
+          }
+        },
+        "approaches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/approach"
+          }
+        },
+        "intersections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/intersection"
+          }
+        },
+        "network": {
+          "$ref": "#/$defs/network"
+        }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lane_id",
+        "intersection_id",
+        "arrivals",
+        "departures",
+        "teleported",
+        "arrival_rate_vph",
+        "departure_rate_vph",
+        "halted_vehicle_s",
+        "mean_queue_vehicles",
+        "max_queue_vehicles"
+      ],
+      "properties": {
+        "lane_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intersection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arrivals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "departures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "teleported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "arrival_rate_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "departure_rate_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "halted_vehicle_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean_queue_vehicles": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_queue_vehicles": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "approach": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approach_id",
+        "intersection_id",
+        "arrivals",
+        "departures",
+        "teleported",
+        "arrival_rate_vph",
+        "departure_rate_vph",
+        "halted_vehicle_s",
+        "mean_delay_s",
+        "delayed_vehicles",
+        "mean_queue_vehicles",
+        "max_queue_vehicles"
+      ],
+      "properties": {
+        "approach_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intersection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arrivals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "departures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "teleported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "arrival_rate_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "departure_rate_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "halted_vehicle_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean_delay_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "delayed_vehicles": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_queue_vehicles": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_queue_vehicles": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "intersection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intersection_id",
+        "arrivals",
+        "departures",
+        "arrival_rate_vph",
+        "throughput_vph",
+        "mean_delay_s",
+        "mean_queue_vehicles",
+        "max_queue_vehicles"
+      ],
+      "properties": {
+        "intersection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arrivals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "departures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "arrival_rate_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "throughput_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean_delay_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "mean_queue_vehicles": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_queue_vehicles": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approach_arrivals",
+        "approach_departures",
+        "throughput_vph",
+        "mean_delay_s",
+        "mean_queue_vehicles"
+      ],
+      "properties": {
+        "approach_arrivals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approach_departures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "throughput_vph": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mean_delay_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "mean_queue_vehicles": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

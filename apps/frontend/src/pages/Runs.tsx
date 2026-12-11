@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { ApiError, createRun, fetchCatalog, listRuns, sendCommand, type RunList } from '../api';
 import type { ScenarioCatalog } from '../contracts';
 import { Card, StatusBadge, formatClock } from '../components/ui';
@@ -116,7 +116,13 @@ function RunTable({ list, onWatch }: { list: RunList; onWatch: (runId: string) =
               <td className="py-2 pr-4 text-right tabular-nums">{run.seed}</td>
               <td className="py-2 pr-4 text-right tabular-nums">{formatClock(run.duration_s)}</td>
               <td className="py-2 pr-4"><StatusBadge status={run.status} /></td>
-              <td className="py-2 text-right">
+              <td className="space-x-2 py-2 text-right whitespace-nowrap">
+                {run.status !== 'created' && (
+                  <Link to={{ pathname: '/analytics', search: `?run=${run.run_id}` }}
+                        className="text-xs font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-400">
+                    Charts
+                  </Link>
+                )}
                 {list.live_run_ids.includes(run.run_id) && (
                   <button type="button" onClick={() => onWatch(run.run_id)}
                           className="rounded-md border border-slate-300 px-2 py-0.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">

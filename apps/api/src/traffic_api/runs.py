@@ -34,6 +34,7 @@ from traffic_ingestion.follow import follow_run
 from traffic_ingestion.repository import get_run, list_runs, register_run, store_run_metadata, update_run_status
 from traffic_ingestion.validation import validate_run
 from traffic_simulation.controllers import controller_catalog
+from traffic_simulation.kpis import KpiCollector, kpi_validator
 from traffic_simulation.live import LiveUpdates
 from traffic_simulation.observations import validator
 from traffic_simulation.rundir import write_json_atomic
@@ -103,6 +104,8 @@ class ManagedRun:
         self.hub = LiveHub()
         self.live = LiveUpdates(run_id, self._publish)
         self._updates = None
+        # Traffic KPIs (decisions 0009, 0010): served live and written to kpis.json.
+        self.kpis: KpiCollector | None = None
 
     @property
     def active(self) -> bool:
@@ -127,6 +130,16 @@ class ManagedRun:
             self._write_summary()
             self.done.set()
             raise
+        try:
+            # Lanes are known once SUMO has started; no step has run yet.
+            self.kpis = KpiCollector(self.backend.lanes, self.config.step_length,
+                                     window_s=self.settings.kpi_window_s)
+        except BaseException:
+            self.runner.stop()
+            self._write_summary()
+            self.done.set()
+            raise
+        self.runner.after_step = self._after_step
         write_json_atomic(self.directory / "metadata.json",
                           {"config": asdict(self.config), "run_id": self.run_id, **self.backend.metadata})
 
@@ -165,6 +178,15 @@ class ManagedRun:
             if self.runner.state != "cancelled":
                 raise CommandRejected(f"run already {self.runner.state}")
             self.live.status_change(self.runner)
+
+    def _after_step(self, *step) -> None:
+        self.live.after_step(*step)
+        self.kpis.after_step(*step)
+
+    def kpi_document(self) -> dict[str, Any] | None:
+        """The current TrafficKpis report (last window partial), or None before SUMO started."""
+        with self.step_lock:
+            return self.kpis.document(self.run_id) if self.kpis is not None else None
 
     def _publish(self, update: dict[str, Any]) -> None:
         # Record first, then fan out: every message a client sees is in updates.jsonl.
@@ -225,6 +247,15 @@ class ManagedRun:
         # summary.json only after observations.jsonl is closed (run-directory protocol).
         for handle in self._files:
             handle.close()
+        # kpis.json, then summary.json last (run-directory protocol); a KPI failure never
+        # prevents the summary.
+        try:
+            document = self.kpi_document()
+            if document is not None:
+                kpi_validator()(document)
+                write_json_atomic(self.directory / "kpis.json", document)
+        except Exception:
+            log.exception("run %s: could not write kpis.json", self.run_id)
         write_json_atomic(self.directory / "summary.json", self.runner.summary())
 
     def _finish(self) -> None:
@@ -367,6 +398,25 @@ class RunManager:
     def _run_lock(self, run_id: str) -> threading.Lock:
         with self._lock:
             return self._run_locks.setdefault(run_id, threading.Lock())
+
+    def kpis(self, run_id: str) -> dict[str, Any]:
+        """TrafficKpis for a run (decision 0010): live from memory, else the run's kpis.json."""
+        run = self.get_run(run_id)
+        run_id = run["run_id"]
+        with self._lock:
+            managed = self._runs.get(run_id)
+        if managed is not None and managed.active:
+            document = managed.kpi_document()
+            if document is None:
+                raise CommandRejected("the run has no KPIs yet")
+            return document
+        path = self.settings.runs_dir.resolve() / run_id / "kpis.json"
+        if path.is_file():
+            return json.loads(path.read_text(encoding="utf-8"))
+        if run["status"] == "created":
+            raise CommandRejected("the run has not started; it has no KPIs yet")
+        raise CommandRejected("no KPIs for this run: it is not live in this API process and has no kpis.json "
+                              "(runs from before step 15 have none)")
 
     def live_hub(self, run_id: str) -> LiveHub | None:
         """The update hub of a run that is live in this process, else None (decision 0007)."""
