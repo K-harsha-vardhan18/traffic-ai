@@ -1,3 +1,7 @@
+import {
+  congestionLevel, intersectionCongestion, levelInfo,
+  type CongestionLevel, type IntersectionCongestion,
+} from '../data/congestion';
 import type { QueuePoint, SignalSnapshot } from '../data/placeholder';
 import type { LaneView } from '../data/view';
 import { Card } from './ui';
@@ -36,13 +40,40 @@ export function approachLabel(laneId: string): string {
   return /^J\d+$/.test(from) ? `from ${from}` : from;
 }
 
+/** Green / yellow / red pill for an intersection's congestion level (decision 0011). */
+export function CongestionBadge({ congestion }: { congestion: IntersectionCongestion }) {
+  const info = levelInfo(congestion.level);
+  return (
+    <span data-congestion={congestion.level}
+          className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold text-white"
+          style={{ backgroundColor: info.colour }}
+          title={`Longest queue ${congestion.worstQueue} veh on ${congestion.worstLaneId} (${info.label}: ${info.range} veh)`}>
+      {congestion.level === 'congested' && <span className="size-1.5 rounded-full bg-white motion-safe:animate-pulse" aria-hidden />}
+      {info.label}
+    </span>
+  );
+}
+
+const CARD_ACCENT: Record<CongestionLevel, string> = {
+  free: '',
+  // "!" so these win over Card's default border colour.
+  busy: 'border-amber-400! dark:border-amber-500!',
+  congested: 'border-red-600! ring-2 ring-red-600/30 dark:border-red-500!',
+};
+
 export function IntersectionCard({ id, signal, lanes }: {
   id: string; signal: SignalSnapshot | undefined; lanes: LaneView[];
 }) {
-  const totalQueue = lanes.reduce((sum, lane) => sum + lane.queue_length_vehicles, 0);
+  const [congestion] = intersectionCongestion(lanes);
   const maxQueue = Math.max(1, ...lanes.map((lane) => lane.queue_length_vehicles));
   return (
-    <Card title={`Intersection ${id}`} action={<span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">queue {totalQueue} veh</span>}>
+    <Card title={`Intersection ${id}`} className={congestion ? CARD_ACCENT[congestion.level] : ''}
+          action={congestion && (
+            <span className="flex items-center gap-2">
+              <span className="whitespace-nowrap text-xs tabular-nums text-slate-500 dark:text-slate-400">queue {congestion.totalQueue} veh</span>
+              <CongestionBadge congestion={congestion} />
+            </span>
+          )}>
       {signal && (
         <div className="mb-4 space-y-1.5">
           <SignalHeads state={signal.state} />
@@ -59,8 +90,11 @@ export function IntersectionCard({ id, signal, lanes }: {
             </span>
             <span className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <span
-                className="block h-full rounded-full bg-slate-700 dark:bg-slate-300"
-                style={{ width: `${(lane.queue_length_vehicles / maxQueue) * 100}%` }}
+                className="block h-full rounded-full"
+                style={{
+                  width: `${(lane.queue_length_vehicles / maxQueue) * 100}%`,
+                  backgroundColor: levelInfo(congestionLevel(lane.queue_length_vehicles)).colour,
+                }}
               />
             </span>
             <span className="text-right tabular-nums">{lane.queue_length_vehicles}</span>
