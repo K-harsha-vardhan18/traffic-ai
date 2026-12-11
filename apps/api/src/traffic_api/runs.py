@@ -40,6 +40,7 @@ from traffic_simulation.observations import validator
 from traffic_simulation.rundir import write_json_atomic
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import Config, load_scenario, scenario_catalog
+from traffic_simulation.spillback import SpillbackDetector, check_document as check_spillback
 
 from .live import LiveHub
 from .settings import Settings
@@ -106,6 +107,8 @@ class ManagedRun:
         self._updates = None
         # Traffic KPIs (decisions 0009, 0010): served live and written to kpis.json.
         self.kpis: KpiCollector | None = None
+        # Spillback events (decision 0013), written to spillback.json.
+        self.spillback: SpillbackDetector | None = None
 
     @property
     def active(self) -> bool:
@@ -134,6 +137,7 @@ class ManagedRun:
             # Lanes are known once SUMO has started; no step has run yet.
             self.kpis = KpiCollector(self.backend.lanes, self.config.step_length,
                                      window_s=self.settings.kpi_window_s)
+            self.spillback = SpillbackDetector.from_backend(self.backend, self.config.step_length)
         except BaseException:
             self.runner.stop()
             self._write_summary()
@@ -182,6 +186,7 @@ class ManagedRun:
     def _after_step(self, *step) -> None:
         self.live.after_step(*step)
         self.kpis.after_step(*step)
+        self.spillback.after_step(*step)
 
     def kpi_document(self) -> dict[str, Any] | None:
         """The current TrafficKpis report (last window partial), or None before SUMO started."""
@@ -247,8 +252,8 @@ class ManagedRun:
         # summary.json only after observations.jsonl is closed (run-directory protocol).
         for handle in self._files:
             handle.close()
-        # kpis.json, then summary.json last (run-directory protocol); a KPI failure never
-        # prevents the summary.
+        # kpis.json and spillback.json, then summary.json last (run-directory protocol); a
+        # failure in either never prevents the summary.
         try:
             document = self.kpi_document()
             if document is not None:
@@ -256,6 +261,14 @@ class ManagedRun:
                 write_json_atomic(self.directory / "kpis.json", document)
         except Exception:
             log.exception("run %s: could not write kpis.json", self.run_id)
+        try:
+            if self.spillback is not None:
+                with self.step_lock:
+                    document = self.spillback.document(self.run_id)
+                check_spillback(document)
+                write_json_atomic(self.directory / "spillback.json", document)
+        except Exception:
+            log.exception("run %s: could not write spillback.json", self.run_id)
         write_json_atomic(self.directory / "summary.json", self.runner.summary())
 
     def _finish(self) -> None:

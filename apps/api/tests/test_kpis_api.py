@@ -85,6 +85,23 @@ def test_live_kpis_then_kpis_json(make_client, tmp_path):
     assert client.get(f"/v1/runs/{run_id}/kpis").status_code == 409
 
 
+def test_api_runs_write_spillback_json(make_client, tmp_path):
+    from traffic_simulation.spillback import check_document
+    client = make_client(sim_speed=0.0)
+    run_id = start(client, duration_s=30)
+    wait_for(lambda: client.get(f"/v1/runs/{run_id}").json()["status"] == "completed")
+    path = tmp_path / "runs" / run_id / "spillback.json"
+    wait_for(path.exists)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    check_document(document)
+    assert document["run_id"] == run_id and document["simulation_time_s"] == 30
+    # The fake 100 m entry lane queues 0-2 vehicles (7.5 m each): never near spillback.
+    [lane] = document["lanes"]
+    assert (lane["lane_id"], lane["road_id"], lane["upstream_kind"]) == ("W_J1_0", "W_J1", "entry")
+    assert lane["peak_queue_extent_m"] == 15 and lane["storage_vehicles"] == pytest.approx(100 / 7.5)
+    assert document["events"] == []
+
+
 def test_large_reports_are_compressed(make_client):
     client = make_client(kpi_window_s=10.0)
     run_id = start(client, duration_s=600)

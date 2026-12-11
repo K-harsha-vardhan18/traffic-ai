@@ -168,6 +168,12 @@ even if vehicles remain queued.
   (`--kpi-window`, default 300 s): arrival and departure rates, throughput, queue mean/max,
   halted vehicle-seconds and mean delay. Definitions and how they are checked against SUMO's
   own laneData and tripinfo output: decision 0009 (`traffic_simulation.kpis`).
+- spillback.json: spillback per incoming lane (decision 0013, `traffic_simulation.spillback`).
+  It lists each lane's length, storage (vehicles at 7.5 m jam spacing) and peak queue
+  occupancy, plus every spillback event with its road, upstream node (`signal` or `entry`),
+  start/end time, peak occupancy and blocked seconds. An event starts when the queue fills
+  90% of the lane and ends below 80%; it counts if it lasts at least 5 s. API runs write it
+  too. It is a run artifact, not a shared contract.
 - updates.jsonl: one `SimulationUpdate` 1.0.0 per step (plus status changes), the same
   messages the API's live WebSocket sends (decision 0007): signal phase/state/timings per
   intersection, lane values equal to that step's observations, and run totals. Built in
