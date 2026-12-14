@@ -14,10 +14,13 @@ from pathlib import Path
 import random
 import xml.etree.ElementTree as ET
 
+from . import demand as demand_model
 from .controllers import CONTROLLERS, ControllerConfig
+from .demand import Demand, DemandProfile, parse_profile
 from .network import NetworkSpec, route_choices
 
-FORMAT = "traffic-ai/scenario@1"
+FORMAT = "traffic-ai/scenario@1"             # one constant demand rate
+FORMAT_2 = "traffic-ai/scenario@2"           # also allows demand.profile (decision 0012)
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
 GENERATORS = {"grid"}
 
@@ -26,7 +29,8 @@ GENERATORS = {"grid"}
 class Config:
     scenario_id: str = "medium"
     network: NetworkSpec = field(default_factory=NetworkSpec)
-    demand_vph: float = 600            # vehicles/hour per external entry
+    # Vehicles/hour per external entry. With a profile: the middle of its base range (display only).
+    demand_vph: float = 600
     duration: float = 600
     seed: int = 42
     step_length: float = 1
@@ -36,6 +40,7 @@ class Config:
     controller: ControllerConfig = field(default_factory=ControllerConfig)
     gui: bool = False                  # runtime display option, not part of the scenario
     source_sha256: str | None = None   # hash of the YAML file the config came from
+    demand_profile: DemandProfile | None = None    # ranges the seed draws from; None = constant demand
 
     def __post_init__(self):
         if not isinstance(self.scenario_id, str) or not self.scenario_id:
@@ -44,6 +49,8 @@ class Config:
             raise ValueError("network must be a NetworkSpec")
         if not _finite_positive(self.demand_vph):
             raise ValueError("demand vehicles_per_hour_per_entry must be a positive number")
+        if not (self.demand_profile is None or isinstance(self.demand_profile, DemandProfile)):
+            raise ValueError("demand_profile must be a DemandProfile")
         if not all(_finite_positive(x) for x in (self.duration, self.step_length)):
             raise ValueError("duration and step length must be finite and positive")
         if self.step_length > self.duration:
@@ -103,20 +110,26 @@ def parse_scenario(text: str, expected_id: str | None = None) -> Config:
     import yaml
     data = yaml.safe_load(text)
     _check_keys("scenario", data, _TOP_KEYS, _REQUIRED)
-    if data["format"] != FORMAT:
-        raise ValueError(f"unsupported scenario format {data['format']!r}; expected {FORMAT!r}")
+    if data["format"] not in (FORMAT, FORMAT_2):
+        raise ValueError(f"unsupported scenario format {data['format']!r}; expected {FORMAT!r} or {FORMAT_2!r}")
     if expected_id is not None and data["id"] != expected_id:
         raise ValueError(f"scenario id {data['id']!r} does not match file name {expected_id!r}")
     _check_keys("network", data["network"], _NETWORK_KEYS, _NETWORK_REQUIRED)
     network = dict(data["network"])
     if network.pop("generator") not in GENERATORS:
         raise ValueError(f"network generator must be one of {sorted(GENERATORS)}")
-    _check_keys("demand", data["demand"], _DEMAND_KEYS, _DEMAND_KEYS)
+    profile = None
+    if data["format"] == FORMAT_2 and isinstance(data["demand"], dict) and "profile" in data["demand"]:
+        _check_keys("demand", data["demand"], {"profile"})          # a profile or a constant rate, not both
+        profile = parse_profile(data["demand"]["profile"])
+    else:
+        _check_keys("demand", data["demand"], _DEMAND_KEYS, _DEMAND_KEYS)
     _check_keys("controller", data["controller"], _CONTROLLER_KEYS, {"type"})
     return Config(
         scenario_id=data["id"],
         network=NetworkSpec(**network),
-        demand_vph=data["demand"]["vehicles_per_hour_per_entry"],
+        demand_vph=profile.mean_base_vph if profile else data["demand"]["vehicles_per_hour_per_entry"],
+        demand_profile=profile,
         duration=data["duration_s"],
         seed=data["seed"],
         step_length=data["step_length_s"],
@@ -148,7 +161,19 @@ def load_scenario(name: str | None = None, path: Path | None = None, **overrides
     return replace(config, **overrides)
 
 
-def write_routes(config: Config, path: Path):
+def drawn_demand(config: Config) -> Demand:
+    """The run's actual demand: what its seed draws from the profile, or the constant rate."""
+    if config.demand_profile is None:
+        return Demand({entry: config.demand_vph for entry in demand_model.entry_routes(config.network)})
+    return demand_model.draw(config.demand_profile, config.seed, config.duration, config.network)
+
+
+def demand_document(config: Config) -> dict:
+    """demand.json (decision 0012)."""
+    return demand_model.document(drawn_demand(config), config.scenario_id, config.seed, config.duration)
+
+
+def _constant_arrivals(config: Config) -> list[tuple[float, tuple[str, ...]]]:
     rng = random.Random(config.seed)
     choices = route_choices(config.network)
     entries = {}
@@ -161,11 +186,34 @@ def write_routes(config: Config, path: Path):
         while time < config.duration:
             vehicles.append((time, rng.choice(routes)))
             time += rng.expovariate(rate)
+    return sorted(vehicles)
+
+
+def write_routes(config: Config, path: Path):
+    """Write SUMO's route file; returns the number of ordinary vehicles (without incidents)."""
+    demand = drawn_demand(config)
+    if config.demand_profile is None:
+        vehicles = _constant_arrivals(config)
+    else:
+        vehicles = demand_model.arrivals(config.demand_profile, demand, config.seed, config.duration, config.network)
     root = ET.Element("routes")
     ET.SubElement(root, "vType", id="car", accel="2.6", decel="4.5", sigma="0.5", length="5", minGap="2.5", maxSpeed="13.89")
-    for index, (time, route) in enumerate(sorted(vehicles)):
-        vehicle = ET.SubElement(root, "vehicle", id=f"v{index}", type="car", depart=f"{time:.6f}", departLane="best", departSpeed="max")
+    elements = []
+    for index, (time, route) in enumerate(vehicles):
+        vehicle = ET.Element("vehicle", id=f"v{index}", type="car", depart=f"{time:.6f}", departLane="best", departSpeed="max")
         ET.SubElement(vehicle, "route", edges=" ".join(route))
+        elements.append((time, vehicle))
+    for incident in demand.incidents:
+        # A broken-down car: appears standing on the road, stays for the duration, then drives on.
+        vehicle = ET.Element("vehicle", id=incident.vehicle_id, type="car", depart=f"{incident.start_s:.6f}",
+                             departLane=incident.lane_id.rsplit("_", 1)[1], departPos=f"{incident.position_m:.2f}",
+                             departSpeed="0")
+        ET.SubElement(vehicle, "route", edges=" ".join(incident.route))
+        ET.SubElement(vehicle, "stop", lane=incident.lane_id, endPos=f"{incident.position_m + 1:.2f}",
+                      duration=f"{incident.duration_s:.2f}")
+        elements.append((incident.start_s, vehicle))
+    # SUMO needs departure order; the sort is stable, so equal times keep the order above.
+    root.extend(vehicle for _, vehicle in sorted(elements, key=lambda item: item[0]))
     ET.indent(root)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
     return len(vehicles)

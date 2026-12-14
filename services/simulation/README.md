@@ -56,7 +56,7 @@ can contain partial observations; inspect summary status before consuming them.
 ## Scenario configs
 
 Every run is driven by a YAML scenario config. Registered scenarios live in
-src/traffic_simulation/scenarios/ (`low`, `medium`, `high`); the file name must equal
+src/traffic_simulation/scenarios/ (`low`, `medium`, `high`, `varied`); the file name must equal
 its `id`. API runs should only use registered names (see docs/interfaces.md).
 
 ```yaml
@@ -89,6 +89,21 @@ controller:
 Parsing is strict: unknown or missing keys, a different `format`, an unknown network or
 controller, and non-whole step counts are rejected before SUMO starts. metadata.json
 records the effective config (after CLI overrides) and the YAML file's SHA-256.
+
+### Random, time-varying demand (decision 0012)
+
+`low`, `medium` and `high` have one constant rate and serve as regression and demo scenarios.
+`varied` (format `traffic-ai/scenario@2`) has a `demand.profile` with ranges instead. Each seed
+draws its own base rate per entry, one peak, 0-3 short surges and 0-1 incidents (a broken-down
+car that blocks a lane). The same seed always gives the same scenario:
+
+```powershell
+.venv\Scripts\python.exe -m traffic_simulation --scenario varied --seed 1001 --output artifacts/varied-1001
+```
+
+Seed lists for training, tuning and final tests are defined only in
+`traffic_simulation/seeds.py` (`seeds("train")`, `split_of(seed)`). Never train, tune or select
+anything on a test seed.
 
 ## Controllers
 
@@ -168,6 +183,9 @@ even if vehicles remain queued.
   (`--kpi-window`, default 300 s): arrival and departure rates, throughput, queue mean/max,
   halted vehicle-seconds and mean delay. Definitions and how they are checked against SUMO's
   own laneData and tripinfo output: decision 0009 (`traffic_simulation.kpis`).
+- demand.json: what the seed drew (base rates, peak, surges, incidents), the seed's split and the
+  expected rate per entry and minute (decision 0012). It contains the future: use it to check
+  and explain runs, never as a forecasting feature or controller input.
 - spillback.json: spillback per incoming lane (decision 0013, `traffic_simulation.spillback`).
   It lists each lane's length, storage (vehicles at 7.5 m jam spacing) and peak queue
   occupancy, plus every spillback event with its road, upstream node (`signal` or `entry`),
