@@ -10,6 +10,9 @@ class FakeBackend:
     """Stands in for TraCIBackend: one lane, valid observations, no SUMO."""
 
     lanes = {"W_J1_0": "J1"}
+    lane_upstream = {"W_J1_0": "W"}
+    lane_lengths = {"W_J1_0": 100.0}
+    jam_spacing_m = 7.5
     metadata = {"sumo_version": [0, "fake"], "command": ["fake"]}
 
     def __init__(self, directory):
@@ -35,7 +38,8 @@ class FakeBackend:
                                    "spent": self.time % 30, "next_switch": self.time + 30 - self.time % 30}},
                 "teleport_started_ids": [], "colliding_vehicle_ids": [], "halted_vehicle_ids": ["v1", "v2"][:queue],
                 "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": queue, "mean_speed_mps": 3,
-                                      "waiting_time_s": 1, "occupancy_percent": 5, "vehicle_ids": ["v1", "v2"]}}}
+                                      "waiting_time_s": 1, "occupancy_percent": 5, "vehicle_ids": ["v1", "v2"],
+                                      "queue_extent_m": 7.5 * queue, "length_m": 100.0}}}
 
 
 def next_message(websocket):

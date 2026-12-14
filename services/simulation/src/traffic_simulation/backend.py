@@ -24,8 +24,14 @@ def binary(name):
 
 
 class TraCIBackend:
-    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False):
+    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False, fcd_output=False):
         self.directory = Path(directory)
+        # Optional SUMO fcd.xml (every vehicle's lane, position and speed per step), written by
+        # SUMO itself: an independent check of the queue extent (decision 0013).
+        self.fcd_output = fcd_output
+        self.lane_upstream = {}
+        self.lane_lengths = {}
+        self.jam_spacing_m = None
         # Optional SUMO laneData output (lanedata.xml): SUMO's own per-lane counts, used to
         # check the KPI calculator independently (decision 0009).
         self.lane_data_period_s = lane_data_period_s
@@ -57,9 +63,11 @@ class TraCIBackend:
         (self.directory / "netconvert.log").write_text(result.stdout + result.stderr, encoding="utf-8")
         result.check_returncode()
         tree = ET.parse(network)
-        self.lanes = {lane.attrib["id"]: edge.attrib["to"]
-                      for edge in tree.findall("edge") if edge.get("to") in set(self.junctions)
-                      for lane in edge.findall("lane")}
+        incoming = [(lane, edge) for edge in tree.findall("edge") if edge.get("to") in set(self.junctions)
+                    for lane in edge.findall("lane")]
+        self.lanes = {lane.attrib["id"]: edge.attrib["to"] for lane, edge in incoming}
+        # Where each incoming lane's road starts: a signal or a network entry (spillback, decision 0013).
+        self.lane_upstream = {lane.attrib["id"]: edge.attrib["from"] for lane, edge in incoming}
         phases = {tls.attrib["id"]: [p.attrib for p in tls.findall("phase")]
                   for tls in tree.findall("tlLogic")}
         expected_lanes = 4 * spec.lanes_per_direction * spec.junction_count
@@ -91,10 +99,19 @@ class TraCIBackend:
             command += ["--start", "true"]
         if self.tripinfo_output:
             command += ["--tripinfo-output", str(self.directory / "tripinfo.xml")]
+        if self.fcd_output:
+            # Full precision: FCD's default 2 decimals would round speeds across the 0.1 m/s halt threshold.
+            command += ["--fcd-output", str(self.directory / "fcd.xml"), "--precision", "6"]
         self.log = (self.directory / "sumo.log").open("w", encoding="utf-8")
         try:
             self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT)
             self.connection = traci.connect(port=port, host="127.0.0.1", numRetries=10, proc=self.process)
+            c = self.connection
+            self.lane_lengths = {lane: c.lane.getLength(lane) for lane in sorted(self.lanes)}
+            self._lane_length.update(self.lane_lengths)
+            # Road storage per standing vehicle: length + minGap of the scenario's vehicle type.
+            types = sorted(t for t in c.vehicletype.getIDList() if not t.startswith("DEFAULT_")) or ["DEFAULT_VEHTYPE"]
+            self.jam_spacing_m = c.vehicletype.getLength(types[0]) + c.vehicletype.getMinGap(types[0])
             self.metadata = {"sumo_version": self.connection.getVersion(), "command": command,
                              "netconvert_version": subprocess.check_output([binary("netconvert"), "--version"], text=True)}
         except BaseException:
@@ -112,17 +129,26 @@ class TraCIBackend:
         for vehicle in departed:
             c.vehicle.subscribe(vehicle, (tc.VAR_SPEED, tc.VAR_ROAD_ID, tc.VAR_LANEPOSITION,
                                           tc.VAR_DISTANCE, tc.VAR_ROUTE_INDEX))
+            self._vehicle_length.setdefault(vehicle, c.vehicle.getLength(vehicle))   # fixed per vehicle
         state = c.vehicle.getAllSubscriptionResults()
         lanes = {}
         for lane in sorted(self.lanes):
             ids = list(c.lane.getLastStepVehicleIDs(lane))
             length = self._lane_length.setdefault(lane, c.lane.getLength(lane))
+            extent = 0.0
             for vehicle in ids:
                 # Odometer reading at this lane's stop line, to tell later whether the
                 # vehicle's back is still on the approach while it crosses the junction.
                 values = state[vehicle]
                 self._stop_line_odometer[vehicle] = values[tc.VAR_DISTANCE] + length - values[tc.VAR_LANEPOSITION]
+                if values[tc.VAR_SPEED] < 0.1:              # SUMO's halting threshold
+                    vehicle_length = self._vehicle_length.get(vehicle) or self._vehicle_length.setdefault(
+                        vehicle, c.vehicle.getLength(vehicle))
+                    # Stop line to this halted vehicle's back (decision 0013).
+                    extent = max(extent, length - (values[tc.VAR_LANEPOSITION] - vehicle_length))
             lanes[lane] = {"vehicle_count": len(ids),
+                           # Queue extent and lane length (spillback, decision 0013), metres.
+                           "queue_extent_m": min(extent, length), "length_m": length,
                            "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),
                            "mean_speed_mps": c.lane.getLastStepMeanSpeed(lane),
                            "waiting_time_s": c.lane.getWaitingTime(lane),

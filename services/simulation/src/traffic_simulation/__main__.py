@@ -12,6 +12,7 @@ from .observations import validator
 from .runner import Runner
 from .rundir import write_json_atomic
 from .scenario import available_scenarios, load_scenario
+from .spillback import SpillbackDetector, check_document as check_spillback
 
 
 def main(argv=None):
@@ -33,7 +34,7 @@ def main(argv=None):
     parser.add_argument("--kpi-window", type=float, default=300,
                         help="KPI window in simulated seconds for kpis.json (default 300)")
     args = parser.parse_args(argv)
-    runner = kpis = None
+    runner = kpis = spillback = None
     try:
         config = load_scenario(name=None if args.config else (args.scenario or "medium"), path=args.config,
                                duration=args.duration, seed=args.seed, step_length=args.step_length,
@@ -61,7 +62,10 @@ def main(argv=None):
                                       {"config": asdict(config), "run_id": runner.run_id, **backend.metadata})
                     # Traffic KPIs (decision 0009); lanes are known once SUMO has started.
                     kpis = KpiCollector(backend.lanes, config.step_length, window_s=args.kpi_window)
-                    runner.after_step = lambda *step: (live.after_step(*step), kpis.after_step(*step))
+                    # Spillback events (decision 0013).
+                    spillback = SpillbackDetector.from_backend(backend, config.step_length)
+                    runner.after_step = lambda *step: (live.after_step(*step), kpis.after_step(*step),
+                                                       spillback.after_step(*step))
                     while runner.state == "running":
                         runner.step()
                         # Flush every step so a live follower (traffic-ingestion follow) sees rows promptly.
@@ -86,6 +90,10 @@ def main(argv=None):
                     document = kpis.document(runner.run_id)
                     kpi_validator()(document)
                     write_json_atomic(directory / "kpis.json", document)
+                if spillback is not None:
+                    document = spillback.document(runner.run_id)
+                    check_spillback(document)
+                    write_json_atomic(directory / "spillback.json", document)
             finally:
                 if runner is not None:
                     write_json_atomic(directory / "summary.json", runner.summary())
