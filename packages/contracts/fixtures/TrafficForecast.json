@@ -1,11 +1,14 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "run_id": "00000000-0000-4000-8000-000000000001",
   "forecast_id": "00000000-0000-4000-8000-000000000003",
   "intersection_id": "J1",
   "lane_id": "J1_in_0",
-  "issued_at_simulation_time_s": 10,
+  "issued_at_simulation_time_s": 70,
   "horizon_s": 60,
-  "predicted_queue_length_vehicles": 4.2,
+  "expected_vehicles": 4.2,
+  "low_vehicles": 1.8,
+  "high_vehicles": 7.1,
+  "range_percent": 80,
   "model_version": "fixture-only"
 }

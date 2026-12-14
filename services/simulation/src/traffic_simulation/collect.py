@@ -68,9 +68,11 @@ def run_id(config: Config, controller: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"traffic-ai:forecast:{config.source_sha256}:{config.seed}:{config.duration:g}:{controller}"))
 
 
-def collect_run(config: Config, controller: str, directory: Path) -> dict:
-    """Simulate one run into a new directory; returns its summary."""
-    require_development([config.seed])
+def collect_run(config: Config, controller: str, directory: Path, check_seeds=require_development) -> dict:
+    """Simulate one run into a new directory; returns its summary.
+
+    Only the final test (``traffic_forecasting.final_test``) passes another ``check_seeds``."""
+    check_seeds([config.seed])
     directory.mkdir(parents=True, exist_ok=False)
     identifier = run_id(config, controller)
     # SUMO's own files, including the drawn demand with the future in it, are not kept.
@@ -98,15 +100,16 @@ def collect_run(config: Config, controller: str, directory: Path) -> dict:
 
 
 def _job(job) -> tuple[str, dict]:
-    config, controller, directory = job
-    return directory.name, collect_run(config, controller, directory)
+    config, controller, directory, check_seeds = job
+    return directory.name, collect_run(config, controller, directory, check_seeds)
 
 
 def collect(output: Path, seed_list, scenario: str = "varied", duration: float | None = None,
-            controllers=tuple(CONTROLLERS), workers: int = 1, report=lambda name, summary: None) -> None:
-    require_development(seed_list)          # before anything is simulated
+            controllers=tuple(CONTROLLERS), workers: int = 1, report=lambda name, summary: None,
+            check_seeds=require_development) -> None:
+    check_seeds(seed_list)                  # before anything is simulated
     output.mkdir(parents=True, exist_ok=False)
-    jobs = [(load_scenario(scenario, seed=seed, duration=duration), controller, output / f"{seed}-{controller}")
+    jobs = [(load_scenario(scenario, seed=seed, duration=duration), controller, output / f"{seed}-{controller}", check_seeds)
             for seed in seed_list for controller in controllers]
     if workers == 1:
         for job in jobs:

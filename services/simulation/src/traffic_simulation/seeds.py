@@ -24,11 +24,26 @@ def seeds(split: str) -> list[int]:
     return list(SPLITS[split])
 
 
+def _require(values, allowed: tuple[str, ...]) -> None:
+    refused = sorted({f"{seed} ({split_of(seed)})" for seed in values if split_of(seed) not in allowed})
+    if refused:
+        names = " and ".join({"train": "training"}.get(split, split) for split in allowed)
+        raise HeldOutSeedError(f"only {names} seeds may be used here, not {', '.join(refused)}")
+
+
 def require_development(values) -> None:
     """Refuse every seed that is not a training or tuning seed (change 3, decision 0016)."""
-    refused = sorted({f"{seed} ({split_of(seed)})" for seed in values if split_of(seed) not in DEVELOPMENT})
-    if refused:
-        raise HeldOutSeedError(f"only training and tuning seeds may be used here, not {', '.join(refused)}")
+    _require(values, DEVELOPMENT)
+
+
+def require_training(values) -> None:
+    """Refuse every seed that models may not be fitted on (change 3, decision 0017)."""
+    _require(values, ("train",))
+
+
+def require_test(values) -> None:
+    """For the final test only: refuse every seed that is not a test seed (decision 0017)."""
+    _require(values, ("test",))
 
 
 def split_of(seed: int) -> str:

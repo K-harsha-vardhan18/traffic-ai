@@ -8,7 +8,7 @@ the end of `$id`:
 | SimulationRun | 1.2.0 (adds `controller_type`, decision 0008; 1.1.0 added status `paused`) |
 | SimulationCommand | 1.1.0 (adds actions `pause`, `resume`) |
 | TrafficObservation | 1.0.0 |
-| TrafficForecast | 1.0.0 |
+| TrafficForecast | 2.0.0 (arrivals with a range instead of a queue length; decision 0017) |
 | SignalDecision | 1.0.0 |
 | SimulationUpdate | 1.0.0 (live WebSocket and `updates.jsonl` replay; decision 0007) |
 | ScenarioCatalog | 1.0.0 (`GET /v1/scenarios`; decision 0008) |

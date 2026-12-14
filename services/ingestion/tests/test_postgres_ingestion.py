@@ -45,6 +45,7 @@ def test_migrations_are_recorded_and_idempotent(db):
         "0002_network_forecast_decision_tables",
         "0003_run_paused_status",
         "0004_run_controller_type",
+        "0005_arrival_forecasts",
     ]
     assert apply_migrations(db) == []
 
@@ -152,13 +153,51 @@ def test_migration_0004_fills_existing_runs_with_fixed_time(database_url, tmp_pa
                 conn.execute("INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
                              " VALUES (%s, %s, 'medium', 42, 600, 1, %s)", (run_id, version, status))
             conn.commit()
-            assert apply_migrations(conn) == ["0004_run_controller_type"]
+            assert apply_migrations(conn) == ["0004_run_controller_type", "0005_arrival_forecasts"]
             for run_id in old_ids:
                 run = get_run(conn, run_id)
                 assert (run["controller_type"], run["schema_version"]) == ("fixed_time", "1.2.0")
             with pytest.raises(psycopg.errors.NotNullViolation):
                 conn.execute("INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status)"
                              " VALUES (%s, '1.2.0', 'medium', 42, 600, 1, 'created')", (str(uuid4()),))
+    finally:
+        admin.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+        admin.close()
+
+
+def test_migration_0005_never_drops_forecasts(database_url, tmp_path):
+    """The table was never written to; should it have rows after all, nothing is changed."""
+    import shutil
+    from psycopg.conninfo import make_conninfo
+    from psycopg.rows import dict_row
+    from database.migrate import DEFAULT_MIGRATIONS_DIR
+
+    early = tmp_path / "migrations"
+    early.mkdir()
+    for path in sorted(DEFAULT_MIGRATIONS_DIR.glob("*.sql")):
+        if path.name < "0005":
+            shutil.copy(path, early / path.name)
+    schema = f"migration_test_{uuid4().hex}"
+    admin = psycopg.connect(database_url, autocommit=True)
+    admin.execute(f'CREATE SCHEMA "{schema}"')
+    try:
+        with psycopg.connect(make_conninfo(database_url, options=f"-c search_path={schema}"), row_factory=dict_row) as conn:
+            apply_migrations(conn, early)
+            run_id = str(uuid4())
+            conn.execute("INSERT INTO simulation_runs (run_id, schema_version, scenario_id, seed, duration_s, step_length_s, status, controller_type)"
+                         " VALUES (%s, '1.2.0', 'medium', 42, 600, 1, 'completed', 'fixed_time')", (run_id,))
+            conn.execute("INSERT INTO traffic_forecasts (forecast_id, run_id, schema_version, intersection_id, lane_id,"
+                         " issued_at_simulation_time_s, horizon_s, predicted_queue_length_vehicles, model_version)"
+                         " VALUES (%s, %s, '1.0.0', 'J1', 'W_J1_0', 10, 60, 4.2, 'old')", (str(uuid4()), run_id))
+            conn.commit()
+            with pytest.raises(psycopg.errors.NotNullViolation):
+                apply_migrations(conn)
+            conn.rollback()
+            row = conn.execute("SELECT predicted_queue_length_vehicles AS queue FROM traffic_forecasts").fetchone()
+            assert row["queue"] == 4.2
+            conn.execute("DELETE FROM traffic_forecasts")
+            conn.commit()
+            assert apply_migrations(conn) == ["0005_arrival_forecasts"]
     finally:
         admin.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
         admin.close()
@@ -509,7 +548,7 @@ def test_topology_tables_enforce_keys(db):
 FORECAST_COLUMNS = (
     "forecast_id", "run_id", "schema_version", "intersection_id", "lane_id",
     "issued_at_simulation_time_s", "horizon_s",
-    "predicted_queue_length_vehicles", "model_version",
+    "expected_vehicles", "low_vehicles", "high_vehicles", "range_percent", "model_version",
 )
 DECISION_COLUMNS = (
     "decision_id", "run_id", "schema_version", "intersection_id",
@@ -564,11 +603,12 @@ def test_forecast_and_decision_tables_store_contract_payloads(db, registered_run
             _insert(db, table, columns, payload | {key: str(uuid4()), "run_id": str(uuid4())})
         db.rollback()
 
-    with pytest.raises(psycopg.errors.CheckViolation):
-        _insert(db, "traffic_forecasts", FORECAST_COLUMNS,
-                load_fixture("TrafficForecast.json")
-                | {"run_id": run_id, "forecast_id": str(uuid4()), "horizon_s": 0})
-    db.rollback()
+    for change in ({"horizon_s": 0}, {"schema_version": "1.0.0"}, {"low_vehicles": 4.3}, {"high_vehicles": 4.1},
+                   {"low_vehicles": -1}, {"high_vehicles": float("nan")}, {"range_percent": 101}):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            _insert(db, "traffic_forecasts", FORECAST_COLUMNS,
+                    load_fixture("TrafficForecast.json") | {"run_id": run_id, "forecast_id": str(uuid4())} | change)
+        db.rollback()
     with pytest.raises(psycopg.errors.CheckViolation):
         _insert(db, "signal_decisions", DECISION_COLUMNS,
                 load_fixture("SignalDecision.json")

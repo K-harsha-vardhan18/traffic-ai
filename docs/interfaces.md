@@ -14,7 +14,7 @@ The forecasting and optimization transports are still proposed.
 | Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
 | Simulation → Forecasting | `detectors.jsonl` in each run directory, one row per sensor and 5 s interval (written since step 17a; read by `traffic_forecasting`) | DetectorObservation 1.0.0 (decision 0014). Forecasting features use this, never TrafficObservation, which is exact simulator state |
 | Simulation → Forecasting | `signals.jsonl` in each run directory, one row per incoming lane at the same times as `detectors.jsonl` (implemented) | SignalObservation 1.0.0 (decision 0016). `metadata.json` adds the fixed road facts under `lanes`: intersection, length and feeding lanes |
-| Forecasting → Optimization / API | Validated JSON artifact initially | TrafficForecast |
+| Forecasting → Optimization / API | Proposed; live from step 20 | TrafficForecast 2.0.0 (decision 0017) |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
 | UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
 | API → UI | WebSocket /v1/runs/{run_id}/live (implemented) | SimulationUpdate, server push only; ≤ 10 msg/s per client, latest wins; final update then close 1000; 4404 unknown run, 4409 not live in this process |
@@ -86,8 +86,11 @@ on purpose, because a controller can still change it.
 SimulationRun duration_s and step_length_s use seconds; require step_length <= duration.
 The runner resolves scenario_id from an approved local scenario registry, not an arbitrary
 filesystem path. The fixture's scenario does not yet exist.
-TrafficForecast predicts expected queue length, allowing fractional counts, at
-issued_at_simulation_time_s + horizon_s; model_version identifies the producing model.
+TrafficForecast predicts how many vehicles pass a lane's `advance` sensor from
+issued_at_simulation_time_s until horizon_s later: the expected number, and a range that should hold
+the true number in range_percent of cases (low_vehicles <= expected_vehicles <= high_vehicles; all may
+be fractional). model_version identifies the producing model. Version 1.0.0 (a queue length) was never
+produced and is not accepted.
 SignalDecision specifies a network-defined phase_id, start simulation time, and positive
 duration_s. Simulation validates phase existence, clearance/min/max timing, and staleness.
 No raw SUMO phase state string is accepted as a safety shortcut.

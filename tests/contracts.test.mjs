@@ -37,7 +37,7 @@ for (const file of schemaFiles) {
         delete invalid[field];
         assert.equal(validate(invalid), false, `${label}missing ${field}`);
       }
-      for (const [key, value] of [['run_id', 'invalid'], ['schema_version', '2.0.0'], ['unknown', true]]) {
+      for (const [key, value] of [['run_id', 'invalid'], ['schema_version', '99.0.0'], ['unknown', true]]) {
         assert.equal(validate({ ...fixture, [key]: value }), false, label + key);
       }
       // A payload labelled with an older version is not valid under this schema

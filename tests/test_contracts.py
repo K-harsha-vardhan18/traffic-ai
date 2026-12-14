@@ -19,7 +19,7 @@ def test_contract(path):
         del invalid[field]
         with pytest.raises(ValidationError):
             validator.validate(invalid)
-    for key, value in [("run_id", "invalid"), ("schema_version", "2.0.0"), ("unknown", True)]:
+    for key, value in [("run_id", "invalid"), ("schema_version", "99.0.0"), ("unknown", True)]:
         with pytest.raises(ValidationError):
             validator.validate(fixture | {key: value})
     for key, spec in schema["properties"].items():
