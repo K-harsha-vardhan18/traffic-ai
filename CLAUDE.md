@@ -56,6 +56,7 @@ Update this section when a step is verified done.
 - Add tests with each step, not at the end. Keep CI green.
 - Be honest in results: report scenarios where predictive control does not win.
 - Evaluation and ML use generated scenarios over many seeds with a held-out test seed set; low/medium/high are regression/demo scenarios only.
+- Controllers and ML features use only sensor data (detector counts/occupancy/speed, signal state, time, static network facts), never exact SUMO state; ground truth is for evaluation only. Not enforced in code until plan step 17a, which must land before step 18.
 
 ## Commands
 Docker (recommended; needs only Docker Desktop): `Copy-Item .env.example .env`, then with `$C = "docker compose --env-file .env -f infrastructure/compose.yaml"`:
