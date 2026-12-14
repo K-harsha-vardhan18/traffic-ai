@@ -18,7 +18,9 @@ from typing import Any, Callable, Iterable, Mapping
 SCHEMA_VERSION = "1.0.0"            # DetectorObservation contract
 STOP, ADVANCE = "stop", "advance"
 STOP_DISTANCE_M = 5.0               # before the stop line: also covers a car that stops short of it
-ADVANCE_OFFSET_M = 10.0             # after the start of the lane
+# After the start of the lane. More than the longest vehicle (12 m): SUMO inserts a vehicle with its
+# back at the start of the road, so a truck would appear on top of a closer sensor (decision 0015).
+ADVANCE_OFFSET_M = 15.0
 MIN_LANE_M = 30.0
 INTERVAL_S = 5.0
 

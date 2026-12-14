@@ -24,7 +24,8 @@ FIXED_HASHES = {
     "medium": "176f788a300e6132d4ec174982bf8ac7527958896d5a6e60756e1eab96f5b4d8",
     "high": "271a4bb1a74aba3ce3778fd5d1a562cc62bad50bfed02a4563e333e105fa0761",
 }
-VARIED_1001_HASH = "7a09bf48cd9bd932e6b0a7341139cbaff3dbc1fb3678ef246662b140c1bd0985"
+VARIED_1001_HASH = "a58b09e6658c9ea5b219096a5ddadb9145442986e4c86b7b74356428dad34a6f"
+VARIED_1001_CARS_ONLY_HASH = "7a09bf48cd9bd932e6b0a7341139cbaff3dbc1fb3678ef246662b140c1bd0985"       # from before decision 0015
 
 
 def routes_file(config) -> bytes:
@@ -86,6 +87,8 @@ class GeneratedRoutes(unittest.TestCase):
         self.assertEqual(files[1001], routes_file(load_scenario("varied", seed=1001)))
         # A fixed hash, so Windows and the Linux image are known to generate the same scenario.
         self.assertEqual(hashlib.sha256(files[1001]).hexdigest(), VARIED_1001_HASH)
+        cars_only = routes_file(replace(load_scenario("varied", seed=1001), vehicle_shares=None))
+        self.assertEqual(hashlib.sha256(cars_only).hexdigest(), VARIED_1001_CARS_ONLY_HASH)
 
     def test_arrivals_follow_the_expected_rate(self):
         for seed in seeds("train")[:5]:
@@ -215,12 +218,19 @@ class ProfileParsing(unittest.TestCase):
         def parse(**changes):
             return parse_scenario(yaml.safe_dump(copy.deepcopy(VARIED) | changes))
         constant = {"vehicles_per_hour_per_entry": 300}
-        self.assertEqual(parse(demand=constant).demand_vph, 300)                    # @2 allows a constant rate
+        shares = VARIED["demand"]["vehicle_shares"]
+        self.assertEqual(parse(demand=constant).demand_vph, 300)                    # @3 allows a constant rate
+        self.assertIsNone(parse(demand={"profile": PROFILE}).vehicle_shares)        # the mix is optional
+        self.assertIsNone(parse(format="traffic-ai/scenario@2", demand={"profile": PROFILE}).vehicle_shares)
         for label, changes in {
-            "profile in @1": {"format": "traffic-ai/scenario@1"},
+            "profile in @1": {"format": "traffic-ai/scenario@1", "demand": {"profile": PROFILE}},
+            "shares in @2": {"format": "traffic-ai/scenario@2"},
+            "shares without a profile": {"demand": constant | {"vehicle_shares": shares}},
+            "only shares": {"demand": {"vehicle_shares": shares}},
+            "bad shares": {"demand": {"profile": PROFILE, "vehicle_shares": {"tram": [0.1, 0.2]}}},
             "both kinds": {"demand": constant | {"profile": PROFILE}},
             "neither kind": {"demand": {}},
-            "unknown format": {"format": "traffic-ai/scenario@3"},
+            "unknown format": {"format": "traffic-ai/scenario@4"},
         }.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 parse(**changes)

@@ -24,8 +24,8 @@ class Placement(unittest.TestCase):
     def test_both_sensors_on_every_lane(self):
         detectors = place_detectors({"W_J1_0": "J1", "J1_J2_0": "J2"}, {"W_J1_0": 292.8, "J1_J2_0": 30.0})
         self.assertEqual([(d.detector_id, d.intersection_id, d.position_m) for d in detectors], [
-            ("J1_J2_0:stop", "J2", 25.0), ("J1_J2_0:advance", "J2", 10.0),
-            ("W_J1_0:stop", "J1", 287.8), ("W_J1_0:advance", "J1", 10.0)])
+            ("J1_J2_0:stop", "J2", 25.0), ("J1_J2_0:advance", "J2", 15.0),
+            ("W_J1_0:stop", "J1", 287.8), ("W_J1_0:advance", "J1", 15.0)])
 
     def test_short_lanes_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "too short"):
@@ -330,7 +330,7 @@ class SumoCheck(unittest.TestCase):
         self.assertEqual(len(backend.detectors), 96)
         self.assertEqual({d.lane_id for d in controller.network.detectors}, set(backend.lanes))
         for d in backend.detectors:
-            expected = 10.0 if d.position == "advance" else backend.lane_lengths[d.lane_id] - 5
+            expected = 15.0 if d.position == "advance" else backend.lane_lengths[d.lane_id] - 5
             self.assertAlmostEqual(d.position_m, expected, places=6)
         self.assertEqual(len(rows), 96 * 2)
 

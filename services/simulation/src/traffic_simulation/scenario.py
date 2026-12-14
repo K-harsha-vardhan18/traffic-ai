@@ -7,6 +7,7 @@ version gives identical results.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field, replace
 import hashlib
 import math
@@ -14,13 +15,14 @@ from pathlib import Path
 import random
 import xml.etree.ElementTree as ET
 
-from . import demand as demand_model
+from . import demand as demand_model, vehicles as vehicle_model
 from .controllers import CONTROLLERS, ControllerConfig
 from .demand import Demand, DemandProfile, parse_profile
 from .network import NetworkSpec, route_choices
 
 FORMAT = "traffic-ai/scenario@1"             # one constant demand rate
 FORMAT_2 = "traffic-ai/scenario@2"           # also allows demand.profile (decision 0012)
+FORMAT_3 = "traffic-ai/scenario@3"           # also allows demand.vehicle_shares (decision 0015)
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
 GENERATORS = {"grid"}
 
@@ -41,6 +43,7 @@ class Config:
     gui: bool = False                  # runtime display option, not part of the scenario
     source_sha256: str | None = None   # hash of the YAML file the config came from
     demand_profile: DemandProfile | None = None    # ranges the seed draws from; None = constant demand
+    vehicle_shares: vehicle_model.Shares | None = None    # [min, max] share per type; None = cars only
 
     def __post_init__(self):
         if not isinstance(self.scenario_id, str) or not self.scenario_id:
@@ -51,6 +54,11 @@ class Config:
             raise ValueError("demand vehicles_per_hour_per_entry must be a positive number")
         if not (self.demand_profile is None or isinstance(self.demand_profile, DemandProfile)):
             raise ValueError("demand_profile must be a DemandProfile")
+        if self.vehicle_shares is not None:
+            if self.demand_profile is None:
+                raise ValueError("demand.vehicle_shares needs a demand.profile")
+            vehicle_model.check_shares(self.vehicle_shares)
+            vehicle_model.check_time_gaps([vehicle_model.CAR, *self.vehicle_shares], self.step_length)
         if not all(_finite_positive(x) for x in (self.duration, self.step_length)):
             raise ValueError("duration and step length must be finite and positive")
         if self.step_length > self.duration:
@@ -110,18 +118,24 @@ def parse_scenario(text: str, expected_id: str | None = None) -> Config:
     import yaml
     data = yaml.safe_load(text)
     _check_keys("scenario", data, _TOP_KEYS, _REQUIRED)
-    if data["format"] not in (FORMAT, FORMAT_2):
-        raise ValueError(f"unsupported scenario format {data['format']!r}; expected {FORMAT!r} or {FORMAT_2!r}")
+    if data["format"] not in (FORMAT, FORMAT_2, FORMAT_3):
+        raise ValueError(f"unsupported scenario format {data['format']!r}; expected {FORMAT!r}, {FORMAT_2!r} or {FORMAT_3!r}")
     if expected_id is not None and data["id"] != expected_id:
         raise ValueError(f"scenario id {data['id']!r} does not match file name {expected_id!r}")
     _check_keys("network", data["network"], _NETWORK_KEYS, _NETWORK_REQUIRED)
     network = dict(data["network"])
     if network.pop("generator") not in GENERATORS:
         raise ValueError(f"network generator must be one of {sorted(GENERATORS)}")
-    profile = None
-    if data["format"] == FORMAT_2 and isinstance(data["demand"], dict) and "profile" in data["demand"]:
-        _check_keys("demand", data["demand"], {"profile"})          # a profile or a constant rate, not both
+    profile = shares = None
+    if data["format"] != FORMAT and isinstance(data["demand"], dict) and "profile" in data["demand"]:
+        # A profile or a constant rate, not both.
+        _check_keys("demand", data["demand"], {"profile", "vehicle_shares"} if data["format"] == FORMAT_3 else {"profile"})
         profile = parse_profile(data["demand"]["profile"])
+        if "vehicle_shares" in data["demand"]:
+            shares = data["demand"]["vehicle_shares"]
+            if isinstance(shares, dict):
+                shares = {name: tuple(v) if isinstance(v, list) else v for name, v in shares.items()}
+            vehicle_model.check_shares(shares)
     else:
         _check_keys("demand", data["demand"], _DEMAND_KEYS, _DEMAND_KEYS)
     _check_keys("controller", data["controller"], _CONTROLLER_KEYS, {"type"})
@@ -130,6 +144,7 @@ def parse_scenario(text: str, expected_id: str | None = None) -> Config:
         network=NetworkSpec(**network),
         demand_vph=profile.mean_base_vph if profile else data["demand"]["vehicles_per_hour_per_entry"],
         demand_profile=profile,
+        vehicle_shares=shares,
         duration=data["duration_s"],
         seed=data["seed"],
         step_length=data["step_length_s"],
@@ -169,8 +184,27 @@ def drawn_demand(config: Config) -> Demand:
 
 
 def demand_document(config: Config) -> dict:
-    """demand.json (decision 0012)."""
-    return demand_model.document(drawn_demand(config), config.scenario_id, config.seed, config.duration)
+    """demand.json (decisions 0012, 0015)."""
+    document = demand_model.document(drawn_demand(config), config.scenario_id, config.seed, config.duration)
+    counts = Counter(kind for _, _, kind in scheduled_vehicles(config))
+    return document | {
+        "vehicle_shares": vehicle_model.draw_shares(config.vehicle_shares, config.seed) if config.vehicle_shares else None,
+        "vehicles_by_type": {name: counts[name] for name in vehicle_model.TYPES if counts[name]},
+    }
+
+
+def scheduled_vehicles(config: Config) -> list[tuple[float, tuple[str, ...], str]]:
+    """(departure time, route, vehicle type) of every ordinary vehicle, in departure order."""
+    if config.demand_profile is None:
+        arrivals = _constant_arrivals(config)
+    else:
+        arrivals = demand_model.arrivals(config.demand_profile, drawn_demand(config), config.seed, config.duration,
+                                         config.network)
+    kinds = [vehicle_model.CAR] * len(arrivals)
+    if config.vehicle_shares:
+        kinds = vehicle_model.assign_types(vehicle_model.draw_shares(config.vehicle_shares, config.seed),
+                                           config.seed, len(arrivals))
+    return [(time, route, kind) for (time, route), kind in zip(arrivals, kinds)]
 
 
 def _constant_arrivals(config: Config) -> list[tuple[float, tuple[str, ...]]]:
@@ -192,20 +226,19 @@ def _constant_arrivals(config: Config) -> list[tuple[float, tuple[str, ...]]]:
 def write_routes(config: Config, path: Path):
     """Write SUMO's route file; returns the number of ordinary vehicles (without incidents)."""
     demand = drawn_demand(config)
-    if config.demand_profile is None:
-        vehicles = _constant_arrivals(config)
-    else:
-        vehicles = demand_model.arrivals(config.demand_profile, demand, config.seed, config.duration, config.network)
+    vehicles = scheduled_vehicles(config)
     root = ET.Element("routes")
-    ET.SubElement(root, "vType", id="car", accel="2.6", decel="4.5", sigma="0.5", length="5", minGap="2.5", maxSpeed="13.89")
+    for name, attributes in vehicle_model.TYPES.items():
+        if name == vehicle_model.CAR or name in (config.vehicle_shares or {}):
+            ET.SubElement(root, "vType", {"id": name, **attributes})
     elements = []
-    for index, (time, route) in enumerate(vehicles):
-        vehicle = ET.Element("vehicle", id=f"v{index}", type="car", depart=f"{time:.6f}", departLane="best", departSpeed="max")
+    for index, (time, route, kind) in enumerate(vehicles):
+        vehicle = ET.Element("vehicle", id=f"v{index}", type=kind, depart=f"{time:.6f}", departLane="best", departSpeed="max")
         ET.SubElement(vehicle, "route", edges=" ".join(route))
         elements.append((time, vehicle))
     for incident in demand.incidents:
         # A broken-down car: appears standing on the road, stays for the duration, then drives on.
-        vehicle = ET.Element("vehicle", id=incident.vehicle_id, type="car", depart=f"{incident.start_s:.6f}",
+        vehicle = ET.Element("vehicle", id=incident.vehicle_id, type=vehicle_model.CAR, depart=f"{incident.start_s:.6f}",
                              departLane=incident.lane_id.rsplit("_", 1)[1], departPos=f"{incident.position_m:.2f}",
                              departSpeed="0")
         ET.SubElement(vehicle, "route", edges=" ".join(incident.route))

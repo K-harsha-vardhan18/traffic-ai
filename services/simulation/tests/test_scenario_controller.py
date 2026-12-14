@@ -71,7 +71,7 @@ class ScenarioConfigTests(unittest.TestCase):
             "unknown controller key": MEDIUM.replace("controller:\n", "controller:\n  gain: 2\n"),
             "missing seed": MEDIUM.replace("seed: 42\n", ""),
             "missing controller type": MEDIUM.replace("  type: fixed_time\n", ""),
-            "wrong format": MEDIUM.replace("traffic-ai/scenario@1\nid", "traffic-ai/scenario@3\nid"),
+            "wrong format": MEDIUM.replace("traffic-ai/scenario@1\nid", "traffic-ai/scenario@4\nid"),
             "network as a string": yaml.safe_dump(yaml.safe_load(MEDIUM) | {"network": "corridor-3"}),
             "unknown generator": MEDIUM.replace("generator: grid", "generator: osm"),
             "unknown network key": MEDIUM.replace("  rows: 1\n", "  rows: 1\n  diagonal: true\n"),

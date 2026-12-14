@@ -22,7 +22,7 @@ from typing import Any, Mapping
 from .network import NetworkSpec, layout, route_choices
 from .seeds import split_of
 
-FORMAT = "traffic-ai/demand@1"      # run artifact demand.json (not a shared contract)
+FORMAT = "traffic-ai/demand@2"      # run artifact demand.json (not a shared contract)
 BIN_S = 60
 Range = tuple[float, float]
 

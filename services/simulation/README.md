@@ -93,13 +93,19 @@ records the effective config (after CLI overrides) and the YAML file's SHA-256.
 ### Random, time-varying demand (decision 0012)
 
 `low`, `medium` and `high` have one constant rate and serve as regression and demo scenarios.
-`varied` (format `traffic-ai/scenario@2`) has a `demand.profile` with ranges instead. Each seed
+`varied` (format `traffic-ai/scenario@3`) has a `demand.profile` with ranges instead. Each seed
 draws its own base rate per entry, one peak, 0-3 short surges and 0-1 incidents (a broken-down
 car that blocks a lane). The same seed always gives the same scenario:
 
 ```powershell
 .venv\Scripts\python.exe -m traffic_simulation --scenario varied --seed 1001 --output artifacts/varied-1001
 ```
+
+`demand.vehicle_shares` (decision 0015) adds a vehicle mix: each run draws its share of trucks,
+buses, cautious drivers and quick drivers; all others are the standard car. The types are in
+`traffic_simulation/vehicles.py`. The shares are assumptions, not counts from a real road. A type
+whose time gap is shorter than the simulation step is rejected, because SUMO would then produce
+collisions.
 
 Seed lists for training, tuning and final tests are defined only in
 `traffic_simulation/seeds.py` (`seeds("train")`, `split_of(seed)`). Never train, tune or select
@@ -114,12 +120,12 @@ on identical scenarios. Every `interval_s` the runner passes a read-only `Snapsh
 list of `GreenDurationCommand(intersection_id, remaining_s)`; an empty list keeps the plan.
 
 Controllers know only what a real intersection measures (decision 0014). Every incoming lane has
-two induction loops: `advance`, 10 m after the lane starts, and `stop`, 5 m before the stop line.
+two induction loops: `advance`, 15 m after the lane starts, and `stop`, 5 m before the stop line.
 Every 5 s `Snapshot.sensors[lane]` holds each loop's vehicle count, occupancy and mean speed, and
 `Snapshot.queues[lane]` an estimate of the vehicles on the lane and of its queue. Exact queues,
 vehicle ids and positions, the drawn demand and the seed are not available; a test searches
-everything a controller receives for them. Estimated queues are about 0.9 vehicles off on average,
-but 4-5 (mostly too high) once 8 or more cars are queued. KPIs, spillback and the dashboard keep
+everything a controller receives for them. Estimated queues are about 1.2 vehicles off on average,
+but 4-5 (mostly too high) once 8 or more are queued (decision 0015). KPIs, spillback and the dashboard keep
 using exact data.
 
 Safety: a command can only set how much longer the *current green* phase lasts. Yellow and
@@ -194,7 +200,7 @@ even if vehicles remain queued.
   (`--kpi-window`, default 300 s): arrival and departure rates, throughput, queue mean/max,
   halted vehicle-seconds and mean delay. Definitions and how they are checked against SUMO's
   own laneData and tripinfo output: decision 0009 (`traffic_simulation.kpis`).
-- demand.json: what the seed drew (base rates, peak, surges, incidents), the seed's split and the
+- demand.json: what the seed drew (base rates, peak, surges, incidents, vehicle mix), the seed's split and the
   expected rate per entry and minute (decision 0012). It contains the future: use it to check
   and explain runs, never as a forecasting feature or controller input.
 - spillback.json: spillback per incoming lane (decision 0013, `traffic_simulation.spillback`).

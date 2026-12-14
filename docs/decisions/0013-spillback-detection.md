@@ -3,7 +3,8 @@
 Status: accepted 2026-12-11 (user-approved work item "start step 17"). No shared contract
 changes: events are a run artifact (`spillback.json`), like `kpis.json` was in decision 0009.
 Serving them over HTTP or storing them in PostgreSQL needs a contract, proposed separately.
-(Decision 0012 is reserved for step 16a's demand-profile format.)
+(Decision 0012 is reserved for step 16a's demand-profile format.) Since decision 0015 runs can mix
+vehicle types: storage and the blocked limit then count car lengths (7.5 m).
 
 ## Context
 Plan step 17: "Track spillback conditions — measure downstream road storage, detect queues

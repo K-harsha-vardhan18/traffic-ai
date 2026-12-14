@@ -1,8 +1,9 @@
-# Scenario config with a demand profile (format: traffic-ai/scenario@2, decision 0012).
+# Scenario config with a demand profile and a vehicle mix (format: traffic-ai/scenario@3,
+# decisions 0012 and 0015).
 # The ranges below are drawn per run from its seed; seed lists: traffic_simulation/seeds.py.
-format: traffic-ai/scenario@2
+format: traffic-ai/scenario@3
 id: varied
-description: "Random demand that changes over time: every seed draws its own base levels, peak, surges and incidents"
+description: "Random demand that changes over time: every seed draws its own base levels, peak, surges, incidents and vehicle mix"
 network:
   id: corridor-3
   generator: grid
@@ -30,6 +31,11 @@ demand:
       start_fraction: [0.1, 0.8]
       duration_s: [120, 300]
       position_fraction: [0.3, 0.7]    # along a random road leading into a signal
+  vehicle_shares:                      # one draw per run and type; all others are cars
+    truck: [0.04, 0.12]                # types: traffic_simulation/vehicles.py
+    bus: [0.01, 0.03]
+    cautious: [0.1, 0.3]
+    quick: [0.1, 0.3]
 seed: 1001                             # the first training seed
 duration_s: 3600
 step_length_s: 1
