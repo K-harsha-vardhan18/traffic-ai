@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "lane_id": "J1_J2_0",
+  "intersection_id": "J2",
+  "simulation_time_s": 45,
+  "signal": "green",
+  "time_in_signal_s": 10
+}

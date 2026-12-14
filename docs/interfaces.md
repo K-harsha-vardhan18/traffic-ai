@@ -12,7 +12,8 @@ The forecasting and optimization transports are still proposed.
 | UI → API | GET /v1/runs?status=&limit= (implemented) | `{"runs": [SimulationRun…], "live_run_ids": [uuid…]}`, newest first; `live_run_ids` = runs this API process controls (decision 0008) |
 | UI → API → Simulation | POST /v1/runs/{run_id}/commands (implemented) | SimulationCommand; 202 after acceptance, body is the SimulationRun after the command |
 | Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
-| Simulation → Forecasting | `detectors.jsonl` in each run directory, one row per sensor and 5 s interval (written since step 17a; first reader is step 18) | DetectorObservation 1.0.0 (decision 0014). Forecasting features use this, never TrafficObservation, which is exact simulator state |
+| Simulation → Forecasting | `detectors.jsonl` in each run directory, one row per sensor and 5 s interval (written since step 17a; read by `traffic_forecasting`) | DetectorObservation 1.0.0 (decision 0014). Forecasting features use this, never TrafficObservation, which is exact simulator state |
+| Simulation → Forecasting | `signals.jsonl` in each run directory, one row per incoming lane at the same times as `detectors.jsonl` (implemented) | SignalObservation 1.0.0 (decision 0016). `metadata.json` adds the fixed road facts under `lanes`: intersection, length and feeding lanes |
 | Forecasting → Optimization / API | Validated JSON artifact initially | TrafficForecast |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
 | UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
@@ -76,6 +77,11 @@ simulation_time_s, so unlike TrafficObservation it is a flow count. vehicle_coun
 whose back passed the sensor; mean_speed_mps is their mean and null exactly when the count is 0;
 occupancy_percent is the share of the interval the sensor was covered. A standing queue shows as
 a count of 0 with high occupancy. detector_id is `<lane_id>:<position>`.
+
+SignalObservation is the signal one incoming lane saw at simulation_time_s: green if any movement
+from the lane has green, else yellow if any has yellow, else red. time_in_signal_s is the time
+since that colour last changed, or since the start of the run. The planned next switch is left out
+on purpose, because a controller can still change it.
 
 SimulationRun duration_s and step_length_s use seconds; require step_length <= duration.
 The runner resolves scenario_id from an approved local scenario registry, not an arbitrary

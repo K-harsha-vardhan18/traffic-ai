@@ -6,7 +6,12 @@ build-backend = "setuptools.build_meta"
 name = "traffic-forecasting"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["xgboost>=2.1,<4", "numpy>=2,<3"]
+# traffic-simulation is the local package in services/; install both in the same pip command.
+dependencies = ["traffic-simulation", "numpy>=2,<3"]
+
+[project.optional-dependencies]
+# Only for training and running the model (from step 19).
+model = ["xgboost>=2.1,<4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

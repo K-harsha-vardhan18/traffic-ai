@@ -37,7 +37,7 @@ jobs:
           # -T: no TTY and no stdin, so `run` never consumes the step's script input.
           $COMPOSE --profile test run --rm -T test \
             python -m pytest -p no:cacheprovider -ra \
-              tests services/simulation/tests services/ingestion/tests apps/api/tests 2>&1 | tee pytest.log
+              tests services/simulation/tests services/ingestion/tests services/forecasting/tests apps/api/tests 2>&1 | tee pytest.log
           # Skips would mean SUMO or the database were missing; CI must not hide that.
           if grep -E "^SKIPPED" pytest.log; then echo "Unexpected skipped tests"; exit 1; fi
 

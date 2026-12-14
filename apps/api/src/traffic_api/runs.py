@@ -37,10 +37,10 @@ from traffic_simulation.controllers import controller_catalog
 from traffic_simulation.kpis import KpiCollector, kpi_validator
 from traffic_simulation.live import LiveUpdates
 from traffic_simulation.observations import validator
-from traffic_simulation.rundir import write_json_atomic
+from traffic_simulation.rundir import row_writer, write_json_atomic
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import Config, load_scenario, scenario_catalog
-from traffic_simulation.sensors import detector_validator
+from traffic_simulation.sensors import detector_validator, signal_validator
 from traffic_simulation.spillback import SpillbackDetector, check_document as check_spillback
 
 from .live import LiveHub
@@ -124,18 +124,14 @@ class ManagedRun:
         diagnostics = (self.directory / "diagnostics.jsonl").open("w", encoding="utf-8")
         self._updates = (self.directory / "updates.jsonl").open("w", encoding="utf-8")
         detectors = (self.directory / "detectors.jsonl").open("w", encoding="utf-8")
-        self._files = [observations, diagnostics, self._updates, detectors]
-        validate_detector = detector_validator()
-
-        # What the road sensors measured (DetectorObservation, decision 0014).
-        def write_detector(row: dict[str, Any]) -> None:
-            validate_detector(row)
-            detectors.write(json.dumps(row, allow_nan=False) + "\n")
-
-        self.runner = Runner(self.config, self.backend, validator(),
-                             lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
-                             lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"),
-                             run_id=self.run_id, after_step=self.live.after_step, emit_detector=write_detector)
+        signals = (self.directory / "signals.jsonl").open("w", encoding="utf-8")
+        self._files = [observations, diagnostics, self._updates, detectors, signals]
+        # What the road sensors measured (DetectorObservation, decision 0014) and the signal each
+        # lane saw (SignalObservation, decision 0016).
+        self.runner = Runner(self.config, self.backend, validator(), row_writer(observations), row_writer(diagnostics),
+                             run_id=self.run_id, after_step=self.live.after_step,
+                             emit_detector=row_writer(detectors, detector_validator()),
+                             emit_signal=row_writer(signals, signal_validator()))
         try:
             self.runner.start()
         except BaseException:

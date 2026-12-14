@@ -15,7 +15,7 @@ import math
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping
 
-SCHEMA_VERSION = "1.0.0"            # DetectorObservation contract
+SCHEMA_VERSION = "1.0.0"            # DetectorObservation and SignalObservation contracts
 STOP, ADVANCE = "stop", "advance"
 STOP_DISTANCE_M = 5.0               # before the stop line: also covers a car that stops short of it
 # After the start of the lane. More than the longest vehicle (12 m): SUMO inserts a vehicle with its
@@ -69,6 +69,19 @@ class SensorReport:
 class LaneSensors:
     stop: SensorReport
     advance: SensorReport
+
+
+@dataclass(frozen=True)
+class LaneSignal:
+    """The signal one lane sees at a moment (decision 0016)."""
+    signal: str                     # "green", "yellow" or "red"
+    time_in_signal_s: float         # since it last changed, or since the start of the run
+
+
+def lane_signal(characters: Iterable[str]) -> str:
+    """From the lane's characters of SUMO's signal state, one per movement: any green counts."""
+    characters = set(characters)
+    return "green" if characters & set("Gg") else "yellow" if characters & set("Yy") else "red"
 
 
 @dataclass(frozen=True)
@@ -146,13 +159,16 @@ class SensorSystem:
     """Collects raw loop readings every step and publishes reports and estimates per interval."""
 
     def __init__(self, run_id: str, detectors: Iterable[Detector], signal_lanes: Mapping[str, list[str]],
-                 step_length_s: float, emit: Callable[[dict[str, Any]], None] = lambda row: None):
+                 step_length_s: float, emit: Callable[[dict[str, Any]], None] = lambda row: None,
+                 emit_signal: Callable[[dict[str, Any]], None] = lambda row: None):
         """``signal_lanes``: intersection -> the incoming lane of each character of its signal state."""
-        self.run_id, self.emit = run_id, emit
+        self.run_id, self.emit, self.emit_signal = run_id, emit, emit_signal
         self.detectors = tuple(detectors)
         self.interval_s = interval_for(step_length_s)
         self._steps_per_interval = round(self.interval_s / step_length_s)
         self._signal_lanes = signal_lanes
+        self._last_step_s = 0.0
+        self._signals: dict[str, tuple[str, float]] = {}    # lane -> (signal, since when)
         position = {d.detector_id: d.position_m for d in self.detectors}
         self._estimators = {d.lane_id: QueueEstimator(d.position_m - position[f"{d.lane_id}:{ADVANCE}"])
                             for d in self.detectors if d.position == STOP}
@@ -172,20 +188,33 @@ class SensorSystem:
         for detector_id, reading in readings.items():
             self._speeds[detector_id].extend(reading["passed_speeds_mps"])
             self._occupancy[detector_id] += reading["occupancy_percent"]
+        self._update_signals(signal_states)
+        self._last_step_s = time_s
         self._steps += 1
         if self._steps == self._steps_per_interval:
-            self._publish(time_s, signal_states)
+            self._publish(time_s)
             self._reset()
 
-    def _publish(self, time_s: float, signal_states: Mapping[str, str]) -> None:
+    def _update_signals(self, signal_states: Mapping[str, str]) -> None:
+        for intersection, lanes in self._signal_lanes.items():
+            characters: dict[str, list[str]] = {}
+            for lane, character in zip(lanes, signal_states[intersection]):
+                characters.setdefault(lane, []).append(character)
+            for lane, seen in characters.items():
+                signal = lane_signal(seen)
+                if lane not in self._signals or self._signals[lane][0] != signal:
+                    # The state holds for the whole step, so it changed at the step's start.
+                    self._signals[lane] = (signal, self._last_step_s)
+
+    def _publish(self, time_s: float) -> None:
         reports = {}
         for d in self.detectors:
             speeds = self._speeds[d.detector_id]
             reports[d.detector_id] = SensorReport(
                 len(speeds), min(100.0, self._occupancy[d.detector_id] / self._steps),
                 sum(speeds) / len(speeds) if speeds else None)
-        green = {lane for intersection, lanes in self._signal_lanes.items()
-                 for lane, state in zip(lanes, signal_states[intersection]) if state in "Gg"}
+        signals = {lane: LaneSignal(signal, time_s - since) for lane, (signal, since) in self._signals.items()}
+        green = {lane for lane, state in signals.items() if state.signal == "green"}
         lanes = {lane: LaneSensors(reports[f"{lane}:{STOP}"], reports[f"{lane}:{ADVANCE}"]) for lane in self._estimators}
         self.time_s = time_s
         self.reports = MappingProxyType(lanes)
@@ -199,9 +228,15 @@ class SensorSystem:
                 "simulation_time_s": time_s, "interval_s": self.interval_s, "vehicle_count": report.vehicle_count,
                 "occupancy_percent": report.occupancy_percent, "mean_speed_mps": report.mean_speed_mps,
             })
+            if d.position == STOP and d.lane_id in signals:
+                self.emit_signal({
+                    "schema_version": SCHEMA_VERSION, "run_id": self.run_id, "lane_id": d.lane_id,
+                    "intersection_id": d.intersection_id, "simulation_time_s": time_s,
+                    "signal": signals[d.lane_id].signal, "time_in_signal_s": signals[d.lane_id].time_in_signal_s,
+                })
 
 
-# ---------------------------------------------------------------- DetectorObservation contract
+# ---------------------------------------------------------------- contracts
 
 def check_detector_observation(row: Mapping[str, Any]) -> None:
     """Domain rules JSON Schema cannot express; raises ValueError."""
@@ -211,12 +246,27 @@ def check_detector_observation(row: Mapping[str, Any]) -> None:
         raise ValueError(f"{row['detector_id']}: mean_speed_mps must be null exactly when vehicle_count is 0")
 
 
-def detector_validator() -> Callable[[Mapping[str, Any]], None]:
-    """Checks a row against the shared schema and the domain rules; raises on failure."""
+def check_signal_observation(row: Mapping[str, Any]) -> None:
+    """Domain rules JSON Schema cannot express; raises ValueError."""
+    if row["time_in_signal_s"] > row["simulation_time_s"]:
+        raise ValueError(f"{row['lane_id']}: time_in_signal_s cannot exceed simulation_time_s")
+
+
+def _validator(name: str, check: Callable[[Mapping[str, Any]], None]) -> Callable[[Mapping[str, Any]], None]:
     from .observations import repository_root, validator
-    schema = validator(repository_root() / "packages/contracts/schemas/DetectorObservation.schema.json")
+    schema = validator(repository_root() / f"packages/contracts/schemas/{name}.schema.json")
 
     def validate(row):
         schema(row)
-        check_detector_observation(row)
+        check(row)
     return validate
+
+
+def detector_validator() -> Callable[[Mapping[str, Any]], None]:
+    """Checks a DetectorObservation against the shared schema and the domain rules; raises on failure."""
+    return _validator("DetectorObservation", check_detector_observation)
+
+
+def signal_validator() -> Callable[[Mapping[str, Any]], None]:
+    """Checks a SignalObservation against the shared schema and the domain rules; raises on failure."""
+    return _validator("SignalObservation", check_signal_observation)

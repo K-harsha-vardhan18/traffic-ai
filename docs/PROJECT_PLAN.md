@@ -19,7 +19,7 @@ These changes address known limitations. They are **not** approved work. Each on
 | --- | --- | --- | --- |
 | 1 | Random, time-varying demand | 16a | implemented (decision 0012) |
 | 2 | Sensor-only data for controllers and ML | before 17a | **implement** (2026-12-14), with the advance sensor near the start of the lane; done (decision 0014) |
-| 3 | Many seeds and a held-out test set | before 18 | **implement** (2026-12-14): seed split exists (`traffic_simulation/seeds.py`); enforcement is built with steps 18, 19 and 28 |
+| 3 | Many seeds and a held-out test set | before 18 | **implement** (2026-12-14): the split exists (`traffic_simulation/seeds.py`); collecting data and building the dataset refuse test seeds (step 18, decision 0016); steps 19 and 28 do the rest |
 | 4 | Check the queueing model against SUMO | before 21 | undecided |
 | 5 | Forecast uncertainty | before 19, used in 23 | undecided |
 | 6 | Fairness limit on waiting | before 23 | undecided |
@@ -99,7 +99,7 @@ Goal: Understand what is happening across the road network.
 ## Phase 5 — Machine learning
 Goal: Predict future arrivals rather than reacting only to current traffic.
 
-18. **Create forecasting features** — lagged arrivals, recent queue growth, signal phase, time features. *Done when:* a reproducible training dataset exists without future leakage.
+18. **Create forecasting features** — lagged arrivals, recent queue growth, signal phase, time features (decision 0016 leaves out the time since the start of the run: it would teach the model our generator, where the peak is always mid-run). *Done when:* a reproducible training dataset exists without future leakage.
 19. **Train an XGBoost arrival model** — predict arrivals for the next control horizon with time-based train/validation. *Done when:* predictions and MAE are saved for unseen scenarios.
 20. **Serve live forecasts** — load the model and forecast during simulation. *Done when:* dashboard shows predicted vs actual arrivals.
 

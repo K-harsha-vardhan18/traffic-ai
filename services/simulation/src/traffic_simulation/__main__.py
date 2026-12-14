@@ -10,9 +10,9 @@ from .kpis import KpiCollector, kpi_validator
 from .live import LiveUpdates
 from .observations import validator
 from .runner import Runner
-from .rundir import write_json_atomic
+from .rundir import row_writer, write_json_atomic
 from .scenario import available_scenarios, load_scenario
-from .sensors import detector_validator
+from .sensors import detector_validator, signal_validator
 from .spillback import SpillbackDetector, check_document as check_spillback
 
 
@@ -42,7 +42,6 @@ def main(argv=None):
                                time_to_teleport=args.time_to_teleport, controller_type=args.controller,
                                gui=args.gui or None)
         validate = validator(args.schema)
-        validate_detector = detector_validator()
         # Refuse existing output directories rather than overwrite previous runs.
         directory = args.output.resolve()
         directory.mkdir(parents=True, exist_ok=False)
@@ -51,16 +50,13 @@ def main(argv=None):
             with (directory / "observations.jsonl").open("w", encoding="utf-8") as observations, \
                     (directory / "diagnostics.jsonl").open("w", encoding="utf-8") as diagnostics, \
                     (directory / "detectors.jsonl").open("w", encoding="utf-8") as detectors, \
+                    (directory / "signals.jsonl").open("w", encoding="utf-8") as signals, \
                     (directory / "updates.jsonl").open("w", encoding="utf-8") as updates:
-                # What the road sensors measured (DetectorObservation, decision 0014).
-                def write_detector(row):
-                    validate_detector(row)
-                    detectors.write(json.dumps(row, allow_nan=False) + "\n")
-
-                runner = Runner(config, backend, validate,
-                                lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
-                                lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"),
-                                emit_detector=write_detector)
+                # What the road sensors measured (DetectorObservation, decision 0014) and the signal
+                # each lane saw (SignalObservation, decision 0016).
+                runner = Runner(config, backend, validate, row_writer(observations), row_writer(diagnostics),
+                                emit_detector=row_writer(detectors, detector_validator()),
+                                emit_signal=row_writer(signals, signal_validator()))
                 # Replay file: the same SimulationUpdate messages the live WebSocket sends (decision 0007).
                 live = LiveUpdates(runner.run_id,
                                    lambda update: updates.write(json.dumps(update, allow_nan=False) + "\n"))

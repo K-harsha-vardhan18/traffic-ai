@@ -12,7 +12,7 @@ WORKDIR /app
 RUN useradd --create-home --uid 10001 app
 COPY constraints.txt ./
 
-# ---------------------------------------------------------------- simulation + ingestion worker
+# ---------------------------------------------------------------- simulation, ingestion and forecasting worker
 FROM base AS worker
 # Shared libraries the eclipse-sumo binaries link against (found with ldd); the slim
 # base image does not include them. Versions follow the pinned Debian bookworm base.
@@ -26,7 +26,8 @@ COPY packages/contracts packages/contracts
 COPY database database
 COPY services/simulation services/simulation
 COPY services/ingestion services/ingestion
-RUN pip install -c constraints.txt eclipse-sumo -e services/simulation -e services/ingestion
+COPY services/forecasting services/forecasting
+RUN pip install -c constraints.txt eclipse-sumo -e services/simulation -e services/ingestion -e services/forecasting
 # Fail the build if SUMO cannot run: no missing libraries, and both binaries execute.
 # (No pipes here: in /bin/sh a pipe would take its exit status from the last command.)
 RUN bin="$(python -c 'import sumo, os; print(os.path.join(sumo.SUMO_HOME, "bin"))')" \
@@ -69,4 +70,5 @@ COPY tests tests
 RUN pip install -c constraints.txt -e ".[dev]" -e apps/api -e "services/ingestion[test]"
 USER app
 CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "-ra", \
-     "tests", "services/simulation/tests", "services/ingestion/tests", "apps/api/tests"]
+     "tests", "services/simulation/tests", "services/ingestion/tests", \
+     "services/forecasting/tests", "apps/api/tests"]

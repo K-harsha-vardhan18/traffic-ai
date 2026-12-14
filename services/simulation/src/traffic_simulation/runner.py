@@ -10,11 +10,13 @@ from .sensors import SensorSystem
 class Runner:
     def __init__(self, config, backend, validate, emit=lambda row: None, diagnostics=lambda row: None,
                  run_id=None, controller=None, after_step=lambda runner, data, signals, rows: None,
-                 emit_detector=lambda row: None):
+                 emit_detector=lambda row: None, emit_signal=lambda row: None):
         self.config, self.backend, self.validate = config, backend, validate
         self.emit, self.diagnostics = emit, diagnostics
         # DetectorObservation rows, one per sensor and interval (decision 0014).
         self.emit_detector = emit_detector
+        # SignalObservation rows, one per lane and interval (decision 0016).
+        self.emit_signal = emit_signal
         self.sensors = None
         # Called once per step, after the state is final for that step (live updates, decision 0007).
         self.after_step = after_step
@@ -37,7 +39,7 @@ class Runner:
         try:
             self.backend.start(self.config)
             self.sensors = SensorSystem(self.run_id, self.backend.detectors, self.backend.signal_lanes,
-                                        self.config.step_length, self.emit_detector)
+                                        self.config.step_length, self.emit_detector, self.emit_signal)
             self.controller.reset(NetworkInfo(dict(self.backend.lanes), dict(getattr(self.backend, "phases", {})),
                                               dict(self.backend.lane_lengths), tuple(self.backend.detectors)))
             self.state = "running"
@@ -136,7 +138,7 @@ class Runner:
 
     def summary(self):
         return {"run_id": self.run_id, "status": self.state, "scenario_id": self.config.scenario_id,
-                "controller": self.config.controller.type, "simulated_duration_s": self.time,
+                "controller": self.controller.name or self.config.controller.type, "simulated_duration_s": self.time,
                 "departed_vehicles": self.departed, "completed_vehicles": self.arrived,
                 "average_completed_waiting_time_s": self.completed_wait / self.arrived if self.arrived else None,
                 "mean_queue_vehicles_per_lane_sample": self.queue_sum / self.samples if self.samples else None,
