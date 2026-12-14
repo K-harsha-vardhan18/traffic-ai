@@ -10,6 +10,14 @@ import os
 from pathlib import Path
 
 
+def row_writer(handle, validate=lambda row: None):
+    """A function that checks one row and writes it to ``handle`` as a JSON line."""
+    def write(row) -> None:
+        validate(row)
+        handle.write(json.dumps(row, allow_nan=False) + "\n")
+    return write
+
+
 def write_json_atomic(path: Path, value) -> None:
     """Write JSON to a temporary file, then rename, so readers never see a partial file."""
     temporary = path.with_name(path.name + ".tmp")

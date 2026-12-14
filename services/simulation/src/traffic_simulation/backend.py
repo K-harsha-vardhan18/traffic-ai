@@ -14,6 +14,22 @@ from .sensors import place_detectors
 from .vehicles import CAR
 
 
+# SUMO's connection directions; "L" and "R" are slight turns. Turnarounds are never generated.
+MOVEMENTS = {"s": "straight", "l": "left", "L": "left", "r": "right", "R": "right"}
+
+
+def lane_facts(network, incoming):
+    """Per incoming lane: its intersection, length and the incoming lanes that feed it."""
+    fed_by = {lane.attrib["id"]: [] for lane, _ in incoming}
+    for connection in network.findall("connection"):
+        target, source = (f"{connection.get(road)}_{connection.get(lane)}" for road, lane in (("to", "toLane"), ("from", "fromLane")))
+        if target in fed_by and source in fed_by:
+            fed_by[target].append({"lane_id": source, "movement": MOVEMENTS[connection.get("dir")]})
+    return {lane.attrib["id"]: {"intersection_id": edge.attrib["to"], "length_m": float(lane.attrib["length"]),
+                                "fed_by": sorted(fed_by[lane.attrib["id"]], key=lambda feeder: feeder["lane_id"])}
+            for lane, edge in sorted(incoming, key=lambda pair: pair[0].attrib["id"])}
+
+
 def binary(name):
     found = shutil.which(name)
     if found:
@@ -38,6 +54,7 @@ class TraCIBackend:
         self.detectors = ()         # sensors.Detector, two per incoming lane
         self.signal_lanes = {}      # junction -> incoming lane of each character of its signal state
         self.lane_upstream = {}
+        self.lane_facts = {}        # incoming lane -> fixed road facts (metadata.json, decision 0016)
         self.lane_lengths = {}
         self.jam_spacing_m = None
         # Optional SUMO laneData output (lanedata.xml): SUMO's own per-lane counts, used to
@@ -78,6 +95,7 @@ class TraCIBackend:
         self.lanes = {lane.attrib["id"]: edge.attrib["to"] for lane, edge in incoming}
         # Where each incoming lane's road starts: a signal or a network entry (spillback, decision 0013).
         self.lane_upstream = {lane.attrib["id"]: edge.attrib["from"] for lane, edge in incoming}
+        self.lane_facts = lane_facts(tree, incoming)
         phases = {tls.attrib["id"]: [p.attrib for p in tls.findall("phase")]
                   for tls in tree.findall("tlLogic")}
         expected_lanes = 4 * spec.lanes_per_direction * spec.junction_count
@@ -136,7 +154,9 @@ class TraCIBackend:
             for detector in self.detectors:
                 c.inductionloop.subscribe(detector.detector_id, (tc.LAST_STEP_VEHICLE_DATA,))
             self.metadata = {"sumo_version": self.connection.getVersion(), "command": command,
-                             "netconvert_version": subprocess.check_output([binary("netconvert"), "--version"], text=True)}
+                             "netconvert_version": subprocess.check_output([binary("netconvert"), "--version"], text=True),
+                             # Fixed road facts, for forecasting (decision 0016).
+                             "lanes": self.lane_facts}
         except BaseException:
             self.close()
             raise

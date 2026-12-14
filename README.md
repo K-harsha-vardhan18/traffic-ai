@@ -89,7 +89,8 @@ to PowerShell's script execution policy. API docs are at http://127.0.0.1:8000/d
 the frontend prints its own local URL (http://127.0.0.1:5173) and shows the dashboard shell
 with synthetic placeholder data (apps/frontend/README.md).
 
-Install only the service you work on, e.g. `.venv/Scripts/python -m pip install -e services/forecasting`.
+Install only the service you work on, e.g. `.venv/Scripts/python -m pip install -e services/simulation`
+(`services/forecasting` and `apps/api` also need `services/simulation` in the same command).
 Optimization currently has no third-party runtime dependencies. TraCI is a client dependency;
 installing it does not install the SUMO executable. Match client/server versions later.
 

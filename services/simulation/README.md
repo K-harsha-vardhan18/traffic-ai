@@ -109,7 +109,19 @@ collisions.
 
 Seed lists for training, tuning and final tests are defined only in
 `traffic_simulation/seeds.py` (`seeds("train")`, `split_of(seed)`). Never train, tune or select
-anything on a test seed.
+anything on a test seed; `require_development(seeds)` raises an error for them.
+
+## Data for forecasting
+
+```powershell
+# 80 one-hour runs: every training and tuning seed, with fixed signals and with random green times.
+.venv\Scripts\python.exe -m traffic_simulation.collect --output artifacts/forecast-runs --workers 8
+```
+
+It keeps only metadata.json, detectors.jsonl, signals.jsonl and summary.json per run (about 0.5 GB in
+total) and refuses test seeds. `random_green` draws the length of every green phase (10-60 s) from
+the seed; it exists only here and cannot be chosen for other runs (decision 0016). The next step is
+in `services/forecasting/README.md`.
 
 ## Controllers
 
@@ -200,6 +212,8 @@ even if vehicles remain queued.
   (`--kpi-window`, default 300 s): arrival and departure rates, throughput, queue mean/max,
   halted vehicle-seconds and mean delay. Definitions and how they are checked against SUMO's
   own laneData and tripinfo output: decision 0009 (`traffic_simulation.kpis`).
+- signals.jsonl: one `SignalObservation` 1.0.0 per incoming lane at the same times: its signal colour and
+  for how long it has had it (decision 0016).
 - demand.json: what the seed drew (base rates, peak, surges, incidents, vehicle mix), the seed's split and the
   expected rate per entry and minute (decision 0012). It contains the future: use it to check
   and explain runs, never as a forecasting feature or controller input.
@@ -222,7 +236,7 @@ even if vehicles remain queued.
   waiting seconds, mean/max lane-sample queues, observation count, `teleports_started`,
   `colliding_vehicles` (each vehicle involved counts once per collision step, so a
   two-car crash adds 2), the `time_to_teleport_s` setting, and error text.
-- metadata.json: run UUID, config, SUMO/netconvert versions and command. Also retained:
+- metadata.json: run UUID, config, SUMO/netconvert versions, command and fixed road facts (`lanes`). Also retained:
   phases.json, run.sumocfg, network.nod.xml, network.edg.xml, network.net.xml,
   demand.rou.xml, sumo.log, netconvert.log.
 
