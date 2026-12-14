@@ -40,6 +40,7 @@ from traffic_simulation.observations import validator
 from traffic_simulation.rundir import write_json_atomic
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import Config, load_scenario, scenario_catalog
+from traffic_simulation.sensors import detector_validator
 from traffic_simulation.spillback import SpillbackDetector, check_document as check_spillback
 
 from .live import LiveHub
@@ -122,11 +123,19 @@ class ManagedRun:
         observations = (self.directory / "observations.jsonl").open("w", encoding="utf-8")
         diagnostics = (self.directory / "diagnostics.jsonl").open("w", encoding="utf-8")
         self._updates = (self.directory / "updates.jsonl").open("w", encoding="utf-8")
-        self._files = [observations, diagnostics, self._updates]
+        detectors = (self.directory / "detectors.jsonl").open("w", encoding="utf-8")
+        self._files = [observations, diagnostics, self._updates, detectors]
+        validate_detector = detector_validator()
+
+        # What the road sensors measured (DetectorObservation, decision 0014).
+        def write_detector(row: dict[str, Any]) -> None:
+            validate_detector(row)
+            detectors.write(json.dumps(row, allow_nan=False) + "\n")
+
         self.runner = Runner(self.config, self.backend, validator(),
                              lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
                              lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"),
-                             run_id=self.run_id, after_step=self.live.after_step)
+                             run_id=self.run_id, after_step=self.live.after_step, emit_detector=write_detector)
         try:
             self.runner.start()
         except BaseException:

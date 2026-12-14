@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:DetectorObservation:1.0.0",
+  "title": "DetectorObservation",
+  "description": "What one road sensor on an incoming lane measured in one interval (decision 0014). One row per line in a run's detectors.jsonl.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "detector_id",
+    "lane_id",
+    "intersection_id",
+    "position",
+    "simulation_time_s",
+    "interval_s",
+    "vehicle_count",
+    "occupancy_percent",
+    "mean_speed_mps"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "detector_id": {
+      "description": "<lane_id>:<position>",
+      "type": "string",
+      "minLength": 1
+    },
+    "lane_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "intersection_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "position": {
+      "description": "stop: just before the stop line; advance: just after the start of the lane.",
+      "enum": [
+        "stop",
+        "advance"
+      ]
+    },
+    "simulation_time_s": {
+      "description": "End of the interval.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "interval_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "vehicle_count": {
+      "description": "Vehicles whose back passed the sensor in the interval.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "occupancy_percent": {
+      "description": "Share of the interval the sensor was covered.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "mean_speed_mps": {
+      "description": "Mean speed of the counted vehicles; null exactly when vehicle_count is 0.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    }
+  }
+}

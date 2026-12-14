@@ -4,13 +4,18 @@ from uuid import uuid4
 
 from .controllers import NetworkInfo, SignalState, Snapshot, create_controller, validate_commands
 from .observations import observation
+from .sensors import SensorSystem
 
 
 class Runner:
     def __init__(self, config, backend, validate, emit=lambda row: None, diagnostics=lambda row: None,
-                 run_id=None, controller=None, after_step=lambda runner, data, signals, rows: None):
+                 run_id=None, controller=None, after_step=lambda runner, data, signals, rows: None,
+                 emit_detector=lambda row: None):
         self.config, self.backend, self.validate = config, backend, validate
         self.emit, self.diagnostics = emit, diagnostics
+        # DetectorObservation rows, one per sensor and interval (decision 0014).
+        self.emit_detector = emit_detector
+        self.sensors = None
         # Called once per step, after the state is final for that step (live updates, decision 0007).
         self.after_step = after_step
         self.controller = controller or create_controller(config.controller)
@@ -31,7 +36,10 @@ class Runner:
             raise RuntimeError("start requires created state")
         try:
             self.backend.start(self.config)
-            self.controller.reset(NetworkInfo(dict(self.backend.lanes), dict(getattr(self.backend, "phases", {}))))
+            self.sensors = SensorSystem(self.run_id, self.backend.detectors, self.backend.signal_lanes,
+                                        self.config.step_length, self.emit_detector)
+            self.controller.reset(NetworkInfo(dict(self.backend.lanes), dict(getattr(self.backend, "phases", {})),
+                                              dict(self.backend.lane_lengths), tuple(self.backend.detectors)))
             self.state = "running"
         except BaseException as exc:
             self._fail(exc)
@@ -66,8 +74,10 @@ class Runner:
         return {junction: SignalState(junction, s["phase"], s["state"], s["spent"], s["next_switch"] - self.time)
                 for junction, s in signals.items()}
 
-    def _decide(self, data, signal_states):
-        snapshot = Snapshot(self.time, signal_states, data["lanes"], dict(self.backend.lanes))
+    def _decide(self, signal_states):
+        # Sensor data only: exact lane values never reach a controller (decision 0014).
+        snapshot = Snapshot(self.time, signal_states, dict(self.backend.lanes),
+                            self.sensors.time_s, self.sensors.reports, self.sensors.queues)
         commands = validate_commands(self.controller.decide(snapshot), snapshot, self.config.controller)
         if commands:
             self.backend.apply(commands)
@@ -107,11 +117,13 @@ class Runner:
                 self.samples += 1
                 self.queue_sum += q
                 self.queue_max = max(self.queue_max, q)
+            self.sensors.add_step(self.time, data["detectors"], {j: s["state"] for j, s in data["signals"].items()})
             final = self.steps >= self.total_steps
             commands = []
             if not final and self.steps % self.interval_steps == 0:
-                commands = self._decide(data, signal_states)
-            self.diagnostics({"run_id": self.run_id, **data,
+                commands = self._decide(signal_states)
+            # Sensor readings have their own file (detectors.jsonl).
+            self.diagnostics({"run_id": self.run_id, **{k: v for k, v in data.items() if k != "detectors"},
                               "controller_commands": [asdict(c) for c in commands]})
             if final:
                 self.backend.close()

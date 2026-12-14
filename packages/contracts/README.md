@@ -13,6 +13,7 @@ the end of `$id`:
 | SimulationUpdate | 1.0.0 (live WebSocket and `updates.jsonl` replay; decision 0007) |
 | ScenarioCatalog | 1.0.0 (`GET /v1/scenarios`; decision 0008) |
 | TrafficKpis | 1.0.0 (`GET /v1/runs/{run_id}/kpis` and `kpis.json`; decision 0010) |
+| DetectorObservation | 1.0.0 (`detectors.jsonl`; decision 0014) |
 
 Fixtures are `fixtures/<Name>.json` plus optional variants `fixtures/<Name>.<variant>.json`;
 the contract tests validate all of them. `TrafficKpis.json` is a sample report from a

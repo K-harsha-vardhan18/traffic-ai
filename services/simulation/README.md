@@ -110,8 +110,17 @@ anything on a test seed.
 All signal controllers implement `traffic_simulation.controllers.Controller`, so they run
 on identical scenarios. Every `interval_s` the runner passes a read-only `Snapshot`
 (simulation time, per-intersection phase index, signal state, time in phase from SUMO's
-`getSpentDuration`, remaining time, and per-lane measurements). The controller returns a
+`getSpentDuration`, remaining time, sensor reports and queue estimates). The controller returns a
 list of `GreenDurationCommand(intersection_id, remaining_s)`; an empty list keeps the plan.
+
+Controllers know only what a real intersection measures (decision 0014). Every incoming lane has
+two induction loops: `advance`, 10 m after the lane starts, and `stop`, 5 m before the stop line.
+Every 5 s `Snapshot.sensors[lane]` holds each loop's vehicle count, occupancy and mean speed, and
+`Snapshot.queues[lane]` an estimate of the vehicles on the lane and of its queue. Exact queues,
+vehicle ids and positions, the drawn demand and the seed are not available; a test searches
+everything a controller receives for them. Estimated queues are about 0.9 vehicles off on average,
+but 4-5 (mostly too high) once 8 or more cars are queued. KPIs, spillback and the dashboard keep
+using exact data.
 
 Safety: a command can only set how much longer the *current green* phase lasts. Yellow and
 all-red phases are never shortened or skipped, so the compiled clearance sequence always
@@ -179,6 +188,8 @@ even if vehicles remain queued.
 - observations.jsonl: ONLY canonical TrafficObservation v1 fields, validated with format
   checking before output. Schema is loaded from packages/contracts in an editable install;
   wheel users must supply `--schema` with the canonical schema path.
+- detectors.jsonl: one `DetectorObservation` 1.0.0 per road sensor and 5 s interval (decision 0014,
+  `traffic_simulation.sensors`): the input for forecasting features.
 - kpis.json: traffic KPIs per lane, approach, intersection and network for each window
   (`--kpi-window`, default 300 s): arrival and departure rates, throughput, queue mean/max,
   halted vehicle-seconds and mean delay. Definitions and how they are checked against SUMO's

@@ -102,6 +102,23 @@ def test_api_runs_write_spillback_json(make_client, tmp_path):
     assert document["events"] == []
 
 
+def test_api_runs_write_detectors_jsonl(make_client, tmp_path):
+    from traffic_simulation.sensors import check_detector_observation
+    client = make_client(sim_speed=0.0)
+    run_id = start(client, duration_s=32)
+    wait_for(lambda: client.get(f"/v1/runs/{run_id}").json()["status"] == "completed")
+    wait_for((tmp_path / "runs" / run_id / "summary.json").exists)
+    rows = [json.loads(line) for line in
+            (tmp_path / "runs" / run_id / "detectors.jsonl").read_text(encoding="utf-8").splitlines()]
+    for row in rows:
+        validate_contract("DetectorObservation.schema.json", row)
+        check_detector_observation(row)
+        assert row["run_id"] == run_id
+    # Two sensors on the fake lane, every 5 s; the incomplete last interval is not reported.
+    assert [(r["position"], r["simulation_time_s"]) for r in rows] == [
+        (position, t) for t in range(5, 31, 5) for position in ("stop", "advance")]
+
+
 def test_large_reports_are_compressed(make_client):
     client = make_client(kpi_window_s=10.0)
     run_id = start(client, duration_s=600)

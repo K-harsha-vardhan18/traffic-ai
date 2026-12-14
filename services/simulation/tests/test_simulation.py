@@ -15,6 +15,7 @@ from traffic_simulation.runner import Runner
 from traffic_simulation.controllers import (ControllerConfig, FixedTimeController, GreenDurationCommand,
     SignalState, Snapshot, Controller, is_green_state, validate_commands)
 from traffic_simulation.network import NetworkSpec, route_choices, write_plain_xml
+from traffic_simulation.sensors import Detector
 from traffic_simulation.scenario import Config, available_scenarios, load_scenario, parse_scenario, write_routes
 
 RUN = "00000000-0000-4000-8000-000000000001"
@@ -23,6 +24,9 @@ HAS_SCHEMA = importlib.util.find_spec("jsonschema") is not None
 
 class FakeBackend:
     lanes = {"W_J1_0": "J1"}
+    lane_lengths = {"W_J1_0": 100.0}
+    detectors = [Detector("W_J1_0", "J1", "stop", 95.0), Detector("W_J1_0", "J1", "advance", 10.0)]
+    signal_lanes = {}
     def __init__(self):
         self.time = 0
         self.closed = 0
@@ -37,6 +41,7 @@ class FakeBackend:
                 "teleport_started_ids": ["v2"] if self.time == 2 else [],
                 "colliding_vehicle_ids": ["v3", "v4"] if self.time == 1 else [],
                 "halted_vehicle_ids": ["v1"] if self.time == 1 else [],
+                "detectors": {i: {"passed_speeds_mps": [], "occupancy_percent": 0.0} for i in ("W_J1_0:stop", "W_J1_0:advance")},
                 "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": 1,
                                       "mean_speed_mps": 3, "waiting_time_s": 1, "occupancy_percent": 5}}}
 

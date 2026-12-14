@@ -14,6 +14,7 @@ from traffic_simulation.controllers import (
 from traffic_simulation.network import NetworkSpec
 from traffic_simulation.observations import validator
 from traffic_simulation.runner import Runner
+from traffic_simulation.sensors import Detector
 from traffic_simulation.scenario import (
     SCENARIO_DIR, Config, available_scenarios, load_scenario, parse_scenario, write_routes)
 
@@ -91,7 +92,7 @@ def signal(phase=0, state="GGgrrrGGgrrr", in_phase=10.0, remaining=20.0, junctio
 
 
 def snapshot(**signals):
-    return Snapshot(10.0, signals or {"J1": signal()}, {}, {"W_J1_0": "J1"})
+    return Snapshot(10.0, signals or {"J1": signal()}, {"W_J1_0": "J1"})
 
 
 class ControllerInterfaceTests(unittest.TestCase):
@@ -141,6 +142,9 @@ class SignalFakeBackend:
     and ``spent`` counts seconds in that phase including the step ending at t.
     """
     lanes = {"W_J1_0": "J1"}
+    lane_lengths = {"W_J1_0": 100.0}
+    detectors = [Detector("W_J1_0", "J1", "stop", 95.0), Detector("W_J1_0", "J1", "advance", 10.0)]
+    signal_lanes = {"J1": ["W_J1_0"] * 4}
 
     def __init__(self):
         self.time = 0
@@ -165,6 +169,7 @@ class SignalFakeBackend:
                 "colliding_vehicle_ids": [], "halted_vehicle_ids": [],
                 "signals": {"J1": {"phase": 0 if green else 1, "state": "GrGr" if green else "yryr",
                                    "next_switch": self.time + 1, "spent": spent}},
+                "detectors": {i: {"passed_speeds_mps": [], "occupancy_percent": 0.0} for i in ("W_J1_0:stop", "W_J1_0:advance")},
                 "lanes": {"W_J1_0": {"vehicle_count": 0, "queue_length_vehicles": 0, "mean_speed_mps": 0,
                                       "waiting_time_s": 0, "occupancy_percent": 0}}}
 
