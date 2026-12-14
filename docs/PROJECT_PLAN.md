@@ -4,6 +4,39 @@ Predictive traffic-signal control: SUMO simulation -> PostgreSQL -> FastAPI + Re
 
 Progress: Phases 1-2 believed complete (steps 1-8) — **verify against each "Done when" before building on them.**
 
+## Changes the maintainer decides on (explain first, then implement or skip)
+
+These changes address known limitations. They are **not** approved work. Each one is a checkpoint: the agent explains it, the maintainer answers "implement" or "skip", and only then does work on it start.
+
+**Instructions for the agent.** When you reach the step in the "Decide at" column, before building that step:
+1. Read the change below and check it against the current code; say so if it is out of date.
+2. Explain it to the maintainer in plain language, in under a page: what it is, with a small example from this project; what is wrong without it; exactly what would change (files, contracts, results); rough size and added run time; what is lost by skipping it, now and later; and your recommendation with the reason.
+3. Ask "implement or skip?" and stop. Silence, or a general "do step N", is not an answer to this question.
+4. Record the answer and its date in the Status column. If skipped, add the limitation to the list for the README (step 30) and continue with the step without it. If implemented, give it tests and meet its "Done when". Contract changes still need their own decision record and approval.
+5. Ask about one change at a time, and do not ask again about a decided change unless something relevant has changed.
+
+| # | Change | Decide at | Status |
+| --- | --- | --- | --- |
+| 1 | Random, time-varying demand | 16a | implemented (decision 0012) |
+| 2 | Sensor-only data for controllers and ML | before 17a | undecided |
+| 3 | Many seeds and a held-out test set | before 18 | seed split implemented (`traffic_simulation/seeds.py`); enforcement undecided |
+| 4 | Check the queueing model against SUMO | before 21 | undecided |
+| 5 | Forecast uncertainty | before 19, used in 23 | undecided |
+| 6 | Fairness limit on waiting | before 23 | undecided |
+| 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
+
+**Change 2 — Sensor-only data.** Controllers and ML see only what real detectors measure (counts, occupancy, speed), not SUMO's exact queues. The full work description and "Done when" are in step 17a. *If skipped:* steps 18-25 use exact simulator state, results must be described as "with perfect information", the sensor-only rule in `CLAUDE.md` must be removed, and change 7 is dropped.
+
+**Change 3 — Many seeds and a held-out test set.** The split exists: train 1001-1030, tuning 2001-2010, test 9001-9020. What remains is enforcing it: training and tuning code refuses test seeds, every saved model and result records the seeds it used, and final comparisons run every controller on the same test seeds and report mean and 95% confidence interval. *Done when:* a test shows that training or tuning on a test seed fails, and saved models and results list their seeds. *If skipped:* the split relies on discipline alone, and a mistake could make results look better than they are.
+
+**Change 4 — Check the queueing model against SUMO.** Step 21 only requires conservation and boundary tests, which a model can pass while still predicting wrong queues. Replay SUMO's recorded arrivals and signal timings through the model and compare predicted with true queues; measure saturation flow, lost time and travel time from our own runs instead of assuming them. *Done when:* mean absolute error and bias per lane are reported for several look-ahead times, separately for congested periods, on seeds not used to fit the parameters. *If skipped:* when the optimizer makes poor decisions, there is no way to tell whether its model of the road is at fault.
+
+**Change 5 — Forecast uncertainty.** Instead of one number ("8 cars will arrive"), the forecast gives a range (for example low 5, likely 8, high 13, using XGBoost quantile regression), and the optimizer chooses timings that hold up across that range. *Done when:* the share of actual arrivals inside the range is reported on unseen seeds next to the intended share, and the optimizer is compared with and without the range. *If skipped:* the optimizer treats every forecast as exact, so a bad forecast leads to a confidently bad decision. It can be added later, at the cost of retraining the model.
+
+**Change 6 — Fairness limit on waiting.** Minimizing total delay can leave a quiet side road on red for a long time because few cars wait there. Add a limit on how long an approach with waiting vehicles can stay red (starting proposal: 120 s), and define what happens when not every limit can be met. *Done when:* a test with one busy and one quiet road shows the limit is respected, and comparisons report the longest wait per approach for every controller. *If skipped:* average delay may look slightly better, but some drivers may wait very long; still report the longest wait so this stays visible.
+
+**Change 7 — Sensor faults.** Real detectors miss cars, break and report late. Add optional faults, off by default and drawn from the run's seed: 2-5% missed detections, dead detectors, and a reporting delay. *Done when:* the same seed gives the same faults, results with faults off are unchanged, and controllers are compared with and without faults. *If skipped:* results only hold for perfectly working detectors.
+
 ## Phase 1 — Foundation and traffic simulation
 Goal: Run a small road network in SUMO and extract real simulation measurements.
 
@@ -40,7 +73,7 @@ Goal: Understand what is happening across the road network.
 16a. **Random, time-varying scenarios** — a seeded scenario generator that extends the YAML scenario format with a demand-profile section. Each seed draws: per-entry base demand levels; a random peak (timing and size); random short surges; random incidents (a lane blocked for a time at a random place). Optionally driver variety (SUMO `speedFactor`, `sigma`, a vehicle mix including trucks). A fixed train/tuning seed list and a held-out test seed list, defined in one place: nothing is tuned or trained on test seeds. `low`/`medium`/`high` stay as fixed regression/demo scenarios. Same seed + config => identical results; every run records its seed. Needs a decision record (0012) proposing the profile format and value ranges, approved before it is built. *Done when:* the generator produces reproducible, varied scenarios from a seed, demand rates visibly vary over time in a run (checked in a test against the generated route file), and the train/test seed split is defined in one place.
     *Why:* with constant Poisson demand there is nothing to forecast, so ML (steps 18-20) and predictive control could not beat a moving average or reactive control. Must land before step 18.
 17. **Track spillback conditions** — measure downstream road storage, detect queues approaching the upstream junction. *Done when:* spillback events are recorded with road and timestamp.
-17a. **Sensor-only data for controllers and ML** — controllers and forecasts may use only what real intersections measure; exact SUMO state (ground truth) is kept for evaluation. *Done when:* every incoming lane has generated detectors; detector counts agree with SUMO's own detector output; a test proves controllers cannot reach ground-truth lane values; and the queue-estimate error against true queues is reported for `varied` runs. Must land before step 18, after 16a.
+17a. **Sensor-only data for controllers and ML** (change 2: explain it and ask the maintainer "implement or skip?" first) — controllers and forecasts may use only what real intersections measure; exact SUMO state (ground truth) is kept for evaluation. *Done when:* every incoming lane has generated detectors; detector counts agree with SUMO's own detector output; a test proves controllers cannot reach ground-truth lane values; and the queue-estimate error against true queues is reported for `varied` runs. Must land before step 18, after 16a.
     *Why:* today `Snapshot.lanes` (`traffic_simulation/controllers.py`) hands controllers exact lane values that no real intersection has. Changing this after steps 18-25 would mean rebuilding the features, the model and the controllers.
     1. **Decision record first** (0014, or the next free number), approved before building: detector positions, reporting interval, the observation fields and units, and the `Snapshot` change (amends decision 0002). If detector data leaves the simulation process (database, API, live stream, recorded files read by another module), it also needs a new shared contract, e.g. `DetectorObservation` 1.0.0, under the AGENTS.md contract rules.
     2. **Detectors from code:** the network generator places SUMO E1 induction loops on every incoming lane: one at the stop line and one advance loop upstream (starting proposal: 100 m before the stop line, or mid-lane on short lanes). Optional E2 lane-area detectors stand in for cameras and are reported separately. Existing networks and fixed-scenario results must not change.
