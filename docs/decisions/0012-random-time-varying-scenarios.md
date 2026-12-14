@@ -2,7 +2,8 @@
 
 Status: **accepted** 2026-12-14 (approved by the maintainer: "approve 0012, build it").
 Implemented on branch `feature/random-scenarios`; see "Implementation notes" at the end.
-No shared contract changes.
+No shared contract changes. Since decision 0015 `varied` also draws a vehicle mix, so the traffic
+figures below (cars only) no longer reproduce; arrivals, peaks, surges and incidents do.
 
 ## Context
 Every scenario today has one constant arrival rate for every entry (`write_routes`). There is

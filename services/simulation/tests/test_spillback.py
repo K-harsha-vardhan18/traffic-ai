@@ -140,6 +140,18 @@ class SumoCheck(unittest.TestCase):
     """Real SUMO: the queue extent equals one recomputed from SUMO's own FCD output."""
 
     def test_queue_extent_matches_sumo_fcd_and_events_are_recorded(self):
+        from traffic_simulation.scenario import load_scenario
+        self.check_against_fcd(load_scenario("high", duration=600))          # oversaturated: queues fill the links
+
+    def test_the_same_holds_with_trucks_and_buses(self):
+        from dataclasses import replace
+        from traffic_simulation.scenario import load_scenario
+        config = load_scenario("varied", duration=600)
+        config = replace(config, demand_profile=replace(config.demand_profile, base_vph_per_entry=(1000, 1200)),
+                         vehicle_shares={"truck": (0.3, 0.3), "bus": (0.1, 0.1)})
+        self.check_against_fcd(config)
+
+    def check_against_fcd(self, config):
         import tempfile
         import xml.etree.ElementTree as ET
         from pathlib import Path
@@ -147,10 +159,8 @@ class SumoCheck(unittest.TestCase):
         from traffic_simulation.backend import TraCIBackend
         from traffic_simulation.observations import validator
         from traffic_simulation.runner import Runner
-        from traffic_simulation.scenario import load_scenario
 
         require_sumo(self)
-        config = load_scenario("high", duration=600)          # oversaturated: queues fill the links
         measured = {}
         with tempfile.TemporaryDirectory() as directory:
             backend = TraCIBackend(directory, fcd_output=True)
@@ -169,7 +179,7 @@ class SumoCheck(unittest.TestCase):
                 runner.stop()
             self.assertEqual(runner.state, "completed", runner.error)
             lengths = dict(backend.lane_lengths)
-            self.assertEqual(backend.jam_spacing_m, 7.5)       # vType "car": 5 m + 2.5 m minGap
+            self.assertEqual(backend.jam_spacing_m, 7.5)       # always a car: 5 m + 2.5 m minGap
             vehicle_length = {t.get("id"): float(t.get("length"))
                               for t in ET.parse(Path(directory) / "demand.rou.xml").getroot().iter("vType")}
             vehicle_type = {v.get("id"): v.get("type")

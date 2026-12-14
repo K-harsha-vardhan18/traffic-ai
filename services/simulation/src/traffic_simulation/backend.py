@@ -11,6 +11,7 @@ from .network import junction_ids, write_plain_xml
 from .rundir import write_json_atomic
 from .scenario import demand_document, write_routes
 from .sensors import place_detectors
+from .vehicles import CAR
 
 
 def binary(name):
@@ -129,9 +130,8 @@ class TraCIBackend:
             c = self.connection
             self.lane_lengths = {lane: c.lane.getLength(lane) for lane in sorted(self.lanes)}
             self._lane_length.update(self.lane_lengths)
-            # Road storage per standing vehicle: length + minGap of the scenario's vehicle type.
-            types = sorted(t for t in c.vehicletype.getIDList() if not t.startswith("DEFAULT_")) or ["DEFAULT_VEHTYPE"]
-            self.jam_spacing_m = c.vehicletype.getLength(types[0]) + c.vehicletype.getMinGap(types[0])
+            # Road storage is counted in standing cars, also with a vehicle mix (decisions 0013, 0015).
+            self.jam_spacing_m = c.vehicletype.getLength(CAR) + c.vehicletype.getMinGap(CAR)
             self.signal_lanes = {j: list(c.trafficlight.getControlledLanes(j)) for j in self.junctions}
             for detector in self.detectors:
                 c.inductionloop.subscribe(detector.detector_id, (tc.LAST_STEP_VEHICLE_DATA,))

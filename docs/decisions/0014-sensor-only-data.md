@@ -4,6 +4,8 @@ Status: **accepted** 2026-12-14 (approved by the maintainer: "Approve, build it"
 **new shared contract** `DetectorObservation` 1.0.0. The maintainer had chosen "implement" for
 step 17a (change 2), with the second sensor near the start of the lane. Amends decision 0002
 (`Snapshot`). Implemented on branch `feature/sensor-data`; see "Implementation notes" at the end.
+**Amended by decision 0015:** the `advance` sensor is now 15 m after the start of the lane, not
+10 m, because trucks are longer than 10 m. The current error figures are in that record.
 
 ## Context
 `Snapshot.lanes` hands controllers SUMO's exact lane state: vehicle ids, halted vehicles, queue

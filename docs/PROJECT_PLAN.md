@@ -19,14 +19,14 @@ These changes address known limitations. They are **not** approved work. Each on
 | --- | --- | --- | --- |
 | 1 | Random, time-varying demand | 16a | implemented (decision 0012) |
 | 2 | Sensor-only data for controllers and ML | before 17a | **implement** (2026-12-14), with the advance sensor near the start of the lane; done (decision 0014) |
-| 3 | Many seeds and a held-out test set | before 18 | seed split implemented (`traffic_simulation/seeds.py`); enforcement undecided |
+| 3 | Many seeds and a held-out test set | before 18 | **implement** (2026-12-14): seed split exists (`traffic_simulation/seeds.py`); enforcement is built with steps 18, 19 and 28 |
 | 4 | Check the queueing model against SUMO | before 21 | undecided |
 | 5 | Forecast uncertainty | before 19, used in 23 | undecided |
 | 6 | Fairness limit on waiting | before 23 | undecided |
 | 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
 | 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | undecided |
 | 9 | Turn lanes and turn phases | before 21, built by 26 | undecided |
-| 10 | Driver and vehicle variety | before 18 | undecided |
+| 10 | Driver and vehicle variety | before 18 | **implement** (2026-12-14); done (decision 0015) |
 | 11 | Second driving model (Krauss vs IDM) | before 28 | undecided |
 
 **Change 2 — Sensor-only data.** Controllers and ML see only what real detectors measure (counts, occupancy, speed), not SUMO's exact queues. The full work description and "Done when" are in step 17a. *If skipped:* steps 18-25 use exact simulator state, results must be described as "with perfect information", the sensor-only rule in `CLAUDE.md` must be removed, and change 7 is dropped.
@@ -88,7 +88,7 @@ Goal: Understand what is happening across the road network.
 17a. **Sensor-only data for controllers and ML** (change 2: explain it and ask the maintainer "implement or skip?" first) — controllers and forecasts may use only what real intersections measure; exact SUMO state (ground truth) is kept for evaluation. *Done when:* every incoming lane has generated detectors; detector counts agree with SUMO's own detector output; a test proves controllers cannot reach ground-truth lane values; and the queue-estimate error against true queues is reported for `varied` runs. Must land before step 18, after 16a.
     *Why:* today `Snapshot.lanes` (`traffic_simulation/controllers.py`) hands controllers exact lane values that no real intersection has. Changing this after steps 18-25 would mean rebuilding the features, the model and the controllers.
     1. **Decision record first** (0014, or the next free number), approved before building: detector positions, reporting interval, the observation fields and units, and the `Snapshot` change (amends decision 0002). If detector data leaves the simulation process (database, API, live stream, recorded files read by another module), it also needs a new shared contract, e.g. `DetectorObservation` 1.0.0, under the AGENTS.md contract rules.
-    2. **Detectors from code:** the network generator places SUMO E1 induction loops on every incoming lane: one at the stop line and one advance loop upstream (decided in 0014: 10 m after the start of the lane, not 100 m before the stop line, because long queues reach past that). Optional E2 lane-area detectors stand in for cameras and are reported separately. Existing networks and fixed-scenario results must not change.
+    2. **Detectors from code:** the network generator places SUMO E1 induction loops on every incoming lane: one at the stop line and one advance loop upstream (decided in 0014 and 0015: 15 m after the start of the lane, not 100 m before the stop line, because long queues reach past that). Optional E2 lane-area detectors stand in for cameras and are reported separately. Existing networks and fixed-scenario results must not change.
     3. **Sensor observations:** per detector and interval: vehicle count, occupancy (%), mean speed (null when no vehicle passed).
     4. **Controller interface:** replace `Snapshot.lanes` with sensor observations. Allowed inputs: detector data, signal state and timing, static network facts, simulation time. Not allowed: exact queues, vehicle ids, positions, waiting times, the scenario's drawn demand profile, or its seed.
     5. **Queue estimation:** estimate each lane's queue from advance-loop counts in minus stop-line counts out, corrected for drift (e.g. reset when the stop line is clear on green). Queues reaching past the advance loop cannot be counted directly; document how that case is handled. Report mean absolute error and bias against true queues, separately for congested periods.
