@@ -8,7 +8,8 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from .network import junction_ids, write_plain_xml
-from .scenario import write_routes
+from .rundir import write_json_atomic
+from .scenario import demand_document, write_routes
 
 
 def binary(name):
@@ -77,6 +78,8 @@ class TraCIBackend:
         self.phases = phases
         (self.directory / "phases.json").write_text(json.dumps(phases, indent=2), encoding="utf-8")
         write_routes(config, self.directory / "demand.rou.xml")
+        # What the seed drew (decision 0012). It contains the future: for checks, never for control.
+        write_json_atomic(self.directory / "demand.json", demand_document(config))
         root = ET.Element("configuration")
         inputs = ET.SubElement(root, "input")
         ET.SubElement(inputs, "net-file", value="network.net.xml")

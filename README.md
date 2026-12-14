@@ -15,7 +15,7 @@ pinned inside the images (`constraints.txt`, `infrastructure/Dockerfile`).
 Copy-Item .env.example .env
 # PostgreSQL + migrations + API (http://127.0.0.1:8000/healthz, docs at /docs)
 docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wait
-# One simulation, ingested into PostgreSQL live while it runs (SCENARIO: low, medium, high)
+# One simulation, ingested into PostgreSQL live while it runs (SCENARIO: low, medium, high, varied)
 $env:SCENARIO = "low"; docker compose --env-file .env -f infrastructure/compose.yaml --profile sim run --rm simulate --duration 120
 # Look at the data
 docker compose --env-file .env -f infrastructure/compose.yaml exec postgres psql -U traffic -d traffic -c "SELECT run_id, scenario_id, status FROM simulation_runs"
