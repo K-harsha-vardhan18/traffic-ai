@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "detector_id": "J1_J2_0:stop",
+  "lane_id": "J1_J2_0",
+  "intersection_id": "J2",
+  "position": "stop",
+  "simulation_time_s": 10,
+  "interval_s": 5,
+  "vehicle_count": 0,
+  "occupancy_percent": 100,
+  "mean_speed_mps": null
+}

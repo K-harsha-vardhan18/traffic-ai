@@ -5,6 +5,8 @@ import json
 import time
 from uuid import uuid4
 
+from traffic_simulation.sensors import Detector
+
 
 class FakeBackend:
     """Stands in for TraCIBackend: one lane, valid observations, no SUMO."""
@@ -13,6 +15,8 @@ class FakeBackend:
     lane_upstream = {"W_J1_0": "W"}
     lane_lengths = {"W_J1_0": 100.0}
     jam_spacing_m = 7.5
+    detectors = [Detector("W_J1_0", "J1", "stop", 95.0), Detector("W_J1_0", "J1", "advance", 10.0)]
+    signal_lanes = {"J1": ["W_J1_0"] * 4}
     metadata = {"sumo_version": [0, "fake"], "command": ["fake"]}
 
     def __init__(self, directory):
@@ -37,6 +41,7 @@ class FakeBackend:
                 "signals": {"J1": {"phase": int(self.time // 30) % 2, "state": "GgrR" if int(self.time // 30) % 2 == 0 else "rRGg",
                                    "spent": self.time % 30, "next_switch": self.time + 30 - self.time % 30}},
                 "teleport_started_ids": [], "colliding_vehicle_ids": [], "halted_vehicle_ids": ["v1", "v2"][:queue],
+                "detectors": {i: {"passed_speeds_mps": [], "occupancy_percent": 0.0} for i in ("W_J1_0:stop", "W_J1_0:advance")},
                 "lanes": {"W_J1_0": {"vehicle_count": 2, "queue_length_vehicles": queue, "mean_speed_mps": 3,
                                       "waiting_time_s": 1, "occupancy_percent": 5, "vehicle_ids": ["v1", "v2"],
                                       "queue_extent_m": 7.5 * queue, "length_m": 100.0}}}

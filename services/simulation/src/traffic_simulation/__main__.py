@@ -12,6 +12,7 @@ from .observations import validator
 from .runner import Runner
 from .rundir import write_json_atomic
 from .scenario import available_scenarios, load_scenario
+from .sensors import detector_validator
 from .spillback import SpillbackDetector, check_document as check_spillback
 
 
@@ -41,6 +42,7 @@ def main(argv=None):
                                time_to_teleport=args.time_to_teleport, controller_type=args.controller,
                                gui=args.gui or None)
         validate = validator(args.schema)
+        validate_detector = detector_validator()
         # Refuse existing output directories rather than overwrite previous runs.
         directory = args.output.resolve()
         directory.mkdir(parents=True, exist_ok=False)
@@ -48,10 +50,17 @@ def main(argv=None):
         try:
             with (directory / "observations.jsonl").open("w", encoding="utf-8") as observations, \
                     (directory / "diagnostics.jsonl").open("w", encoding="utf-8") as diagnostics, \
+                    (directory / "detectors.jsonl").open("w", encoding="utf-8") as detectors, \
                     (directory / "updates.jsonl").open("w", encoding="utf-8") as updates:
+                # What the road sensors measured (DetectorObservation, decision 0014).
+                def write_detector(row):
+                    validate_detector(row)
+                    detectors.write(json.dumps(row, allow_nan=False) + "\n")
+
                 runner = Runner(config, backend, validate,
                                 lambda row: observations.write(json.dumps(row, allow_nan=False) + "\n"),
-                                lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"))
+                                lambda row: diagnostics.write(json.dumps(row, allow_nan=False) + "\n"),
+                                emit_detector=write_detector)
                 # Replay file: the same SimulationUpdate messages the live WebSocket sends (decision 0007).
                 live = LiveUpdates(runner.run_id,
                                    lambda update: updates.write(json.dumps(update, allow_nan=False) + "\n"))

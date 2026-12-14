@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 from .network import junction_ids, write_plain_xml
 from .rundir import write_json_atomic
 from .scenario import demand_document, write_routes
+from .sensors import place_detectors
 
 
 def binary(name):
@@ -25,11 +26,16 @@ def binary(name):
 
 
 class TraCIBackend:
-    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False, fcd_output=False):
+    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False, fcd_output=False, detector_output=False):
         self.directory = Path(directory)
         # Optional SUMO fcd.xml (every vehicle's lane, position and speed per step), written by
         # SUMO itself: an independent check of the queue extent (decision 0013).
         self.fcd_output = fcd_output
+        # Optional SUMO e1.xml (its own one-minute statistics of every induction loop), to check
+        # the sensor readings independently (decision 0014).
+        self.detector_output = detector_output
+        self.detectors = ()         # sensors.Detector, two per incoming lane
+        self.signal_lanes = {}      # junction -> incoming lane of each character of its signal state
         self.lane_upstream = {}
         self.lane_lengths = {}
         self.jam_spacing_m = None
@@ -51,8 +57,10 @@ class TraCIBackend:
 
     def start(self, config):
         import traci
+        from traci import constants as tc
         self.directory.mkdir(parents=True, exist_ok=True)
         spec = config.network
+        self.step_length = config.step_length
         self.junctions = junction_ids(spec)
         nodes, edges = write_plain_xml(spec, self.directory)
         network = self.directory / "network.net.xml"
@@ -84,12 +92,21 @@ class TraCIBackend:
         inputs = ET.SubElement(root, "input")
         ET.SubElement(inputs, "net-file", value="network.net.xml")
         ET.SubElement(inputs, "route-files", value="demand.rou.xml")
+        self.detectors = place_detectors(self.lanes, {lane.attrib["id"]: float(lane.attrib["length"]) for lane, _ in incoming})
+        loops = ET.Element("additional")
+        for detector in self.detectors:
+            # "NUL" is SUMO's null device on every platform: readings come over TraCI.
+            ET.SubElement(loops, "inductionLoop", id=detector.detector_id, lane=detector.lane_id,
+                          pos=f"{detector.position_m:.2f}", period="60", file="e1.xml" if self.detector_output else "NUL")
+        ET.ElementTree(loops).write(self.directory / "detectors.add.xml", encoding="utf-8", xml_declaration=True)
+        additional_files = ["detectors.add.xml"]
         if self.lane_data_period_s:
             additional = ET.Element("additional")
             ET.SubElement(additional, "laneData", id="kpi_check", file="lanedata.xml",
                           period=f"{self.lane_data_period_s:g}", excludeEmpty="false")
             ET.ElementTree(additional).write(self.directory / "lanedata.add.xml", encoding="utf-8", xml_declaration=True)
-            ET.SubElement(inputs, "additional-files", value="lanedata.add.xml")
+            additional_files.append("lanedata.add.xml")
+        ET.SubElement(inputs, "additional-files", value=",".join(additional_files))
         ET.ElementTree(root).write(self.directory / "run.sumocfg", encoding="utf-8", xml_declaration=True)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -115,6 +132,9 @@ class TraCIBackend:
             # Road storage per standing vehicle: length + minGap of the scenario's vehicle type.
             types = sorted(t for t in c.vehicletype.getIDList() if not t.startswith("DEFAULT_")) or ["DEFAULT_VEHTYPE"]
             self.jam_spacing_m = c.vehicletype.getLength(types[0]) + c.vehicletype.getMinGap(types[0])
+            self.signal_lanes = {j: list(c.trafficlight.getControlledLanes(j)) for j in self.junctions}
+            for detector in self.detectors:
+                c.inductionloop.subscribe(detector.detector_id, (tc.LAST_STEP_VEHICLE_DATA,))
             self.metadata = {"sumo_version": self.connection.getVersion(), "command": command,
                              "netconvert_version": subprocess.check_output([binary("netconvert"), "--version"], text=True)}
         except BaseException:
@@ -172,6 +192,18 @@ class TraCIBackend:
                 past_stop_line = values[tc.VAR_DISTANCE] - self._stop_line_odometer.get(vehicle, float("-inf"))
                 in_junction[vehicle] = {"approach": route[values[tc.VAR_ROUTE_INDEX]],
                                         "back_on_approach": past_stop_line < length}
+        detectors, now = {}, c.simulation.getTime()
+        for detector_id, values in c.inductionloop.getAllSubscriptionResults().items():
+            # (vehicle id, length, entry time, leave time or -1, type) of every vehicle that touched
+            # the loop in this step. Ids and lengths stay here: a real loop reports neither.
+            touched = values[tc.LAST_STEP_VEHICLE_DATA]
+            # Not LAST_STEP_OCCUPANCY: in SUMO 1.28 it is 0 in the step in which a vehicle that was
+            # already on the loop leaves it. This sum equals SUMO's own e1.xml statistics.
+            covered = sum((left if left >= 0 else now) - max(entered, now - self.step_length)
+                          for _, _, entered, left, _ in touched)
+            detectors[detector_id] = {
+                "passed_speeds_mps": [length / max(left - entered, 1e-3) for _, length, entered, left, _ in touched if left >= 0],
+                "occupancy_percent": min(100.0, max(0.0, 100 * covered / self.step_length))}
         for vehicle in arrived:
             for cache in (self._stop_line_odometer, self._route, self._vehicle_length):
                 cache.pop(vehicle, None)
@@ -183,6 +215,8 @@ class TraCIBackend:
                                 "next_switch": c.trafficlight.getNextSwitch(j),
                                 "spent": c.trafficlight.getSpentDuration(j)} for j in self.junctions},
                 "lanes": lanes,
+                # Raw sensor readings of this step (decision 0014).
+                "detectors": detectors,
                 "halted_vehicle_ids": halted,
                 # Vehicles inside a signalized junction: the approach (edge id) they came from and
                 # whether their back is still on it (SUMO then still counts them on that lane).

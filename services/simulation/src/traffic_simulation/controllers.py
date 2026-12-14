@@ -7,13 +7,20 @@ Safety model: a controller may only set the *remaining duration of the current
 green phase* at an intersection. Yellow and all-red phases are never shortened
 or skipped, so SUMO's compiled clearance sequence always runs. The runner
 checks every command with :func:`validate_commands` before it reaches TraCI.
+
+Information model (decision 0014): a controller knows only what a real intersection measures:
+sensor reports, queue estimates made from them, signal states, the time and static network
+facts. It never gets exact queues, vehicle ids or positions, the drawn demand or the seed.
 """
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import math
+from types import MappingProxyType
 from typing import Mapping
+
+from .sensors import Detector, LaneSensors, QueueEstimate
 
 
 @dataclass(frozen=True)
@@ -29,6 +36,8 @@ class NetworkInfo:
     """Static network facts a controller may use when it is reset."""
     lane_intersections: Mapping[str, str]          # incoming lane id -> intersection id
     phases: Mapping[str, list] = field(default_factory=dict)  # intersection -> SUMO phase dicts
+    lane_lengths_m: Mapping[str, float] = field(default_factory=dict)
+    detectors: tuple[Detector, ...] = ()           # where the sensors are
 
     @property
     def intersections(self) -> list[str]:
@@ -50,11 +59,17 @@ class SignalState:
 
 @dataclass(frozen=True)
 class Snapshot:
-    """Read-only live state handed to a controller at each decision point."""
+    """Read-only live state handed to a controller at each decision point.
+
+    Sensor data is that of the latest complete interval, which ended at ``sensor_time_s``;
+    before the first interval ends it is None and the mappings are empty.
+    """
     time_s: float
     signals: Mapping[str, SignalState]
-    lanes: Mapping[str, Mapping[str, float]]       # lane id -> measured values
     lane_intersections: Mapping[str, str]
+    sensor_time_s: float | None = None
+    sensors: Mapping[str, LaneSensors] = field(default_factory=lambda: MappingProxyType({}))     # by lane id
+    queues: Mapping[str, QueueEstimate] = field(default_factory=lambda: MappingProxyType({}))    # by lane id
 
 
 @dataclass(frozen=True)
