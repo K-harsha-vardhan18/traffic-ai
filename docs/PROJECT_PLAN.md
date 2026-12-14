@@ -24,6 +24,10 @@ These changes address known limitations. They are **not** approved work. Each on
 | 5 | Forecast uncertainty | before 19, used in 23 | undecided |
 | 6 | Fairness limit on waiting | before 23 | undecided |
 | 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
+| 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | undecided |
+| 9 | Turn lanes and turn phases | before 21, built by 26 | undecided |
+| 10 | Driver and vehicle variety | before 18 | undecided |
+| 11 | Second driving model (Krauss vs IDM) | before 28 | undecided |
 
 **Change 2 — Sensor-only data.** Controllers and ML see only what real detectors measure (counts, occupancy, speed), not SUMO's exact queues. The full work description and "Done when" are in step 17a. *If skipped:* steps 18-25 use exact simulator state, results must be described as "with perfect information", the sensor-only rule in `CLAUDE.md` must be removed, and change 7 is dropped.
 
@@ -36,6 +40,14 @@ These changes address known limitations. They are **not** approved work. Each on
 **Change 6 — Fairness limit on waiting.** Minimizing total delay can leave a quiet side road on red for a long time because few cars wait there. Add a limit on how long an approach with waiting vehicles can stay red (starting proposal: 120 s), and define what happens when not every limit can be met. *Done when:* a test with one busy and one quiet road shows the limit is respected, and comparisons report the longest wait per approach for every controller. *If skipped:* average delay may look slightly better, but some drivers may wait very long; still report the longest wait so this stays visible.
 
 **Change 7 — Sensor faults.** Real detectors miss cars, break and report late. Add optional faults, off by default and drawn from the run's seed: 2-5% missed detections, dead detectors, and a reporting delay. *Done when:* the same seed gives the same faults, results with faults off are unchanged, and controllers are compared with and without faults. *If skipped:* results only hold for perfectly working detectors.
+
+**Change 8 — Strong baselines.** Step 22 builds only plain fixed-time and reactive controllers. Add three stronger opponents: fixed-time with Webster-optimized timings, SUMO's built-in actuated control, and Max-Pressure. *Done when:* all of them run on the same scenarios and seeds as the predictive controller, tuned only on tuning seeds, and appear in every comparison. *If skipped:* beating weak opponents proves little, and a reviewer will ask about these three. The baselines rule in `CLAUDE.md` requires them today, so skipping also means changing that rule. Recommended: implement.
+
+**Change 9 — Turn lanes and turn phases.** Step 26 already expands to 10+ intersections, and vehicles already turn. Today, though, each road has one lane per direction, so a car waiting to turn left blocks everyone behind it. Add dedicated turn lanes and protected turn phases to the network generator as an option. *Done when:* a generated network with turn lanes runs with every controller, and the existing networks are unchanged. *If skipped:* step 26 still happens, but results only apply to single-lane roads with simple signals. The controllers and the queueing model must handle more than two green phases, so deciding before step 21 avoids rework.
+
+**Change 10 — Driver and vehicle variety.** All vehicles share one car type (5 m long, driver imperfection `sigma` 0.5). Add a mix of vehicle types: trucks and buses, cautious and aggressive drivers, different speeds and gaps, drawn from the run's seed. *Done when:* the same seed gives the same mix, the mix is set in the scenario file, and fixed-scenario results are unchanged. *If skipped:* results assume cars only. Longer vehicles change road capacity and the 7.5 m per queued car used by the congestion and spillback thresholds, so adding this after training means new training data and retraining.
+
+**Change 11 — Second driving model.** SUMO moves cars with a car-following model (Krauss by default). Repeat the final comparison with a different one (IDM) to see whether the ranking of controllers stays the same. *Done when:* the step 28 report shows the ranking under both models on the same test seeds, including any change in order. *If skipped:* the winner might depend on one model's quirks. Cheap to add late; it only roughly doubles the run time of the final comparison.
 
 ## Phase 1 — Foundation and traffic simulation
 Goal: Run a small road network in SUMO and extract real simulation measurements.

@@ -44,7 +44,7 @@ Update this section when a step is verified done.
 
 ## Rules
 - Work one plan step at a time; a step is done only when its "Done when" is demonstrably true (run it / test it).
-- Before starting a step, check "Changes the maintainer decides on" in `docs/PROJECT_PLAN.md`. If an undecided change is due at that step, explain it in plain language, ask "implement or skip?", and wait for the answer. Never implement or skip one on your own.
+- Before starting a step, check "Changes the maintainer decides on" (changes 1-11, with the step each is due at) in `docs/PROJECT_PLAN.md`. If an undecided change is due at that step, explain it in plain language, ask "implement or skip?", and wait for the answer. Never implement or skip one on your own.
 - Pin the SUMO version; everything must run reproducibly via Docker Compose.
 - Every simulation is driven by a YAML scenario config (network, demand, seed, duration, controller). Same seed + config => identical results.
 - All signal controllers implement one `Controller` interface so they run on identical scenarios.
