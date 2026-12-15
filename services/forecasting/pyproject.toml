@@ -10,8 +10,11 @@ requires-python = ">=3.11"
 dependencies = ["traffic-simulation", "numpy>=2,<3"]
 
 [project.optional-dependencies]
-# Only for training and running the model (from step 19).
-model = ["xgboost>=2.1,<4"]
+# For training and running the model; building the dataset does not need it.
+model = ["xgboost>=3.0,<4"]
+
+[tool.setuptools.package-data]
+traffic_forecasting = ["models/*/*"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -27,7 +27,7 @@ COPY database database
 COPY services/simulation services/simulation
 COPY services/ingestion services/ingestion
 COPY services/forecasting services/forecasting
-RUN pip install -c constraints.txt eclipse-sumo -e services/simulation -e services/ingestion -e services/forecasting
+RUN pip install -c constraints.txt eclipse-sumo -e services/simulation -e services/ingestion -e "services/forecasting[model]"
 # Fail the build if SUMO cannot run: no missing libraries, and both binaries execute.
 # (No pipes here: in /bin/sh a pipe would take its exit status from the last command.)
 RUN bin="$(python -c 'import sumo, os; print(os.path.join(sumo.SUMO_HOME, "bin"))')" \

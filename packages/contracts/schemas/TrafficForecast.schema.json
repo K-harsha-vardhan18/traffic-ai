@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:traffic-ai:TrafficForecast:1.0.0",
+  "$id": "urn:traffic-ai:TrafficForecast:2.0.0",
   "title": "TrafficForecast",
+  "description": "How many vehicles will have passed a lane's advance sensor between the issue time and horizon_s later (decision 0017). One message per lane, issue time and horizon.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,12 +13,15 @@
     "lane_id",
     "issued_at_simulation_time_s",
     "horizon_s",
-    "predicted_queue_length_vehicles",
+    "expected_vehicles",
+    "low_vehicles",
+    "high_vehicles",
+    "range_percent",
     "model_version"
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "2.0.0"
     },
     "run_id": {
       "type": "string",
@@ -40,12 +44,30 @@
       "minimum": 0
     },
     "horizon_s": {
+      "description": "Arrivals are counted from the issue time until this much later.",
       "type": "number",
       "exclusiveMinimum": 0
     },
-    "predicted_queue_length_vehicles": {
+    "expected_vehicles": {
+      "description": "The average number to be expected; may have decimals.",
       "type": "number",
       "minimum": 0
+    },
+    "low_vehicles": {
+      "description": "Lower end of the range; never above expected_vehicles.",
+      "type": "number",
+      "minimum": 0
+    },
+    "high_vehicles": {
+      "description": "Upper end of the range; never below expected_vehicles.",
+      "type": "number",
+      "minimum": 0
+    },
+    "range_percent": {
+      "description": "The intended share of cases in which the true number lies inside the range.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 100
     },
     "model_version": {
       "type": "string",

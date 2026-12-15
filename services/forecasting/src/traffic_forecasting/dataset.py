@@ -67,11 +67,13 @@ def _rows(path: Path, run_id: str, validate) -> Iterator[dict[str, Any]]:
             yield row
 
 
-def read_run(directory: Path) -> Run:
-    """Read and check one completed run; refuses test seeds before reading any measurement."""
+def read_run(directory: Path, check_seeds=require_development) -> Run:
+    """Read and check one completed run; refuses test seeds before reading any measurement.
+
+    Only the final test (``traffic_forecasting.final_test``) passes another ``check_seeds``."""
     metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
     config, run_id = metadata["config"], metadata["run_id"]
-    require_development([config["seed"]])
+    check_seeds([config["seed"]])
     if "lanes" not in metadata:
         raise ValueError(f"{directory}: metadata.json has no road facts; the run is from before step 18")
     summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
