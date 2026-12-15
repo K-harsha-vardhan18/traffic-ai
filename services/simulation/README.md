@@ -123,6 +123,9 @@ total) and refuses test seeds. `random_green` draws the length of every green ph
 the seed; it exists only here and cannot be chosen for other runs (decision 0016). The next step is
 in `services/forecasting/README.md`.
 
+`--exact` also keeps `updates.jsonl`, with the true cars and queues of every second. It is only for
+checking the queueing model against SUMO (`services/optimization/README.md`, decision 0019).
+
 ## Controllers
 
 All signal controllers implement `traffic_simulation.controllers.Controller`, so they run
@@ -236,7 +239,8 @@ even if vehicles remain queued.
   waiting seconds, mean/max lane-sample queues, observation count, `teleports_started`,
   `colliding_vehicles` (each vehicle involved counts once per collision step, so a
   two-car crash adds 2), the `time_to_teleport_s` setting, and error text.
-- metadata.json: run UUID, config, SUMO/netconvert versions, command and fixed road facts (`lanes`). Also retained:
+- metadata.json: run UUID, config, SUMO/netconvert versions, command and fixed road facts (`lanes`,
+  and `signals`: phases, and the lane, exit and share of every movement). Also retained:
   phases.json, run.sumocfg, network.nod.xml, network.edg.xml, network.net.xml,
   demand.rou.xml, sumo.log, netconvert.log.
 

@@ -160,6 +160,25 @@ def route_choices(spec: NetworkSpec) -> list[tuple[str, ...]]:
     return routes
 
 
+def turn_shares(spec: NetworkSpec) -> dict[str, dict[str, float]]:
+    """Road -> the road after its junction -> the long-run share of vehicles that go there.
+
+    Every entry is assumed equally busy and picks each of its routes equally often, which is how
+    demand is drawn. This is what a traffic survey would measure; it says nothing about one run.
+    """
+    routes = route_choices(spec)
+    per_entry: dict[str, int] = {}
+    for route in routes:
+        per_entry[route[0]] = per_entry.get(route[0], 0) + 1
+    flows: dict[str, dict[str, float]] = {}
+    for route in routes:
+        for road, following in zip(route, route[1:]):
+            onward = flows.setdefault(road, {})
+            onward[following] = onward.get(following, 0.0) + 1 / per_entry[route[0]]
+    return {road: {following: flow / sum(onward.values()) for following, flow in onward.items()}
+            for road, onward in flows.items()}
+
+
 LAYOUT_FORMAT = "traffic-ai/network-layout@1"
 
 

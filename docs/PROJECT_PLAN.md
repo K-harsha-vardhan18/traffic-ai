@@ -20,12 +20,12 @@ These changes address known limitations. They are **not** approved work. Each on
 | 1 | Random, time-varying demand | 16a | implemented (decision 0012) |
 | 2 | Sensor-only data for controllers and ML | before 17a | **implement** (2026-12-14), with the advance sensor near the start of the lane; done (decision 0014) |
 | 3 | Many seeds and a held-out test set | before 18 | **implement** (2026-12-14): the split exists (`traffic_simulation/seeds.py`); collecting data and building the dataset refuse test seeds (step 18, decision 0016); training accepts only training seeds, saved models list them, and the test seeds have their own command, to be run once in step 28 (step 19, decision 0017) |
-| 4 | Check the queueing model against SUMO | before 21 | undecided |
+| 4 | Check the queueing model against SUMO | before 21 | **implement** (2026-12-15); done with step 21 (decision 0019) |
 | 5 | Forecast uncertainty | before 19, used in 23 | **implement** (2026-12-14): the model gives a low and a high value (step 19, decision 0017); step 23 compares the optimizer with and without them |
 | 6 | Fairness limit on waiting | before 23 | undecided |
 | 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
 | 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | undecided |
-| 9 | Turn lanes and turn phases | before 21, built by 26 | undecided |
+| 9 | Turn lanes and turn phases | before 21, built by 26 | **implement** (2026-12-15): the queueing model handles any number of lanes and green phases (step 21); the generator option is built in step 26 |
 | 10 | Driver and vehicle variety | before 18 | **implement** (2026-12-14); done (decision 0015) |
 | 11 | Second driving model (Krauss vs IDM) | before 28 | undecided |
 
@@ -111,6 +111,7 @@ Goal: Turn forecasts into mathematically justified signal-timing decisions.
 23. **Build a predictive optimizer** — forecast arrivals + queue estimates -> feasible green-time allocations. *Done when:* optimizer produces valid timings within constraints.
 24. **Coordinate neighbouring signals** — upstream departures, travel delays, downstream storage. *Done when:* controller avoids releasing excess traffic into blocked roads.
 25. **Integrate predictive control** — forecasting + queueing + optimization + TraCI in a repeated loop. *Done when:* the full controller runs without manual intervention.
+25a. **"Beat the AI" game (optional)** — requested 2026-12-15. The player controls the signals of one junction in the browser and the predictive controller plays the same scenario and seed; the lower total delay wins. The player only chooses when a green ends, within the minimum and maximum green; yellow and all-red stay automatic. The junction is shown as a 2D animation from above: cars moving along the roads, queues growing, signals changing (no 3D). Live updates contain only car counts per lane, so car positions are either approximated from them and labelled as such, or added through a contract change; decide in the design. Needs a contract for signal commands from the browser (decision record and approval first) and a slower playing speed. Game scores stay separate from the evaluation results (step 28), and test seeds are never used. Decide in the design whether it also works in the online demo (step 29), which runs without SUMO. *Done when:* a player can finish a round in the browser, watch the traffic in the 2D animation and see both total delays for identical traffic.
 
 ## Phase 7 — Scale the road network
 Goal: Show the architecture supports more than a tiny simulation.
