@@ -1,0 +1,333 @@
+{
+  "format": "traffic-ai/baselines@1",
+  "settings": {
+    "webster": {
+      "traffic_factor": 1.0
+    },
+    "reactive": {
+      "queue_gone_at": 0,
+      "busy_from": 2
+    },
+    "max_pressure": {
+      "shortest_green_s": 15,
+      "switch_factor": 2
+    },
+    "actuated": {
+      "shortest_green_s": 10,
+      "longest_gap_s": 3
+    }
+  },
+  "tuned_on": {
+    "scenario_id": "varied",
+    "seeds": [
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010
+    ],
+    "duration_s": 3600,
+    "measure": "mean_delay_s"
+  },
+  "tuning_scores": [
+    {
+      "controller": "actuated",
+      "runs": 10,
+      "mean_delay_s": 124.06,
+      "mean_delay_interval_s": 60.42,
+      "mean_stops": 2.31,
+      "longest_wait_s": 1215.15,
+      "finished_percent": 93.5,
+      "spillbacks_between_junctions": 52,
+      "teleports": 0,
+      "collisions": 0,
+      "change_to_fixed_time_s": -44.56,
+      "change_interval_s": 13.19,
+      "better_than_fixed_time_on_seeds": 10
+    },
+    {
+      "controller": "reactive",
+      "runs": 10,
+      "mean_delay_s": 132.58,
+      "mean_delay_interval_s": 58.13,
+      "mean_stops": 2.56,
+      "longest_wait_s": 1150.65,
+      "finished_percent": 93.1,
+      "spillbacks_between_junctions": 71,
+      "teleports": 0,
+      "collisions": 0,
+      "change_to_fixed_time_s": -36.05,
+      "change_interval_s": 12.25,
+      "better_than_fixed_time_on_seeds": 10
+    },
+    {
+      "controller": "max_pressure",
+      "runs": 10,
+      "mean_delay_s": 136.63,
+      "mean_delay_interval_s": 54.58,
+      "mean_stops": 2.68,
+      "longest_wait_s": 1236.34,
+      "finished_percent": 93.4,
+      "spillbacks_between_junctions": 33,
+      "teleports": 0,
+      "collisions": 0,
+      "change_to_fixed_time_s": -32.0,
+      "change_interval_s": 12.43,
+      "better_than_fixed_time_on_seeds": 10
+    },
+    {
+      "controller": "webster",
+      "runs": 10,
+      "mean_delay_s": 163.97,
+      "mean_delay_interval_s": 64.74,
+      "mean_stops": 3.79,
+      "longest_wait_s": 1424.78,
+      "finished_percent": 91.0,
+      "spillbacks_between_junctions": 62,
+      "teleports": 0,
+      "collisions": 0,
+      "change_to_fixed_time_s": -4.66,
+      "change_interval_s": 9.6,
+      "better_than_fixed_time_on_seeds": 6
+    },
+    {
+      "controller": "fixed_time",
+      "runs": 10,
+      "mean_delay_s": 168.63,
+      "mean_delay_interval_s": 65.45,
+      "mean_stops": 3.54,
+      "longest_wait_s": 1299.18,
+      "finished_percent": 90.7,
+      "spillbacks_between_junctions": 172,
+      "teleports": 0,
+      "collisions": 0
+    }
+  ],
+  "tried": {
+    "webster": [
+      {
+        "settings": {
+          "traffic_factor": 1.0
+        },
+        "mean_delay_s": 163.97,
+        "mean_delay_interval_s": 64.74
+      },
+      {
+        "settings": {
+          "traffic_factor": 1.2
+        },
+        "mean_delay_s": 171.6,
+        "mean_delay_interval_s": 60.83
+      },
+      {
+        "settings": {
+          "traffic_factor": 1.4
+        },
+        "mean_delay_s": 173.04,
+        "mean_delay_interval_s": 60.67
+      },
+      {
+        "settings": {
+          "traffic_factor": 1.6
+        },
+        "mean_delay_s": 172.18,
+        "mean_delay_interval_s": 60.75
+      }
+    ],
+    "reactive": [
+      {
+        "settings": {
+          "queue_gone_at": 0,
+          "busy_from": 1
+        },
+        "mean_delay_s": 144.56,
+        "mean_delay_interval_s": 64.42
+      },
+      {
+        "settings": {
+          "queue_gone_at": 0,
+          "busy_from": 2
+        },
+        "mean_delay_s": 132.58,
+        "mean_delay_interval_s": 58.13
+      },
+      {
+        "settings": {
+          "queue_gone_at": 0,
+          "busy_from": 3
+        },
+        "mean_delay_s": 160.17,
+        "mean_delay_interval_s": 72.29
+      },
+      {
+        "settings": {
+          "queue_gone_at": 2,
+          "busy_from": 1
+        },
+        "mean_delay_s": 139.84,
+        "mean_delay_interval_s": 57.45
+      },
+      {
+        "settings": {
+          "queue_gone_at": 2,
+          "busy_from": 2
+        },
+        "mean_delay_s": 135.11,
+        "mean_delay_interval_s": 59.35
+      },
+      {
+        "settings": {
+          "queue_gone_at": 2,
+          "busy_from": 3
+        },
+        "mean_delay_s": 177.18,
+        "mean_delay_interval_s": 74.9
+      }
+    ],
+    "max_pressure": [
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "switch_factor": 1.3
+        },
+        "mean_delay_s": 148.56,
+        "mean_delay_interval_s": 58.59
+      },
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "switch_factor": 2
+        },
+        "mean_delay_s": 140.59,
+        "mean_delay_interval_s": 58.42
+      },
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "switch_factor": 3
+        },
+        "mean_delay_s": 137.53,
+        "mean_delay_interval_s": 56.25
+      },
+      {
+        "settings": {
+          "shortest_green_s": 15,
+          "switch_factor": 1.3
+        },
+        "mean_delay_s": 147.85,
+        "mean_delay_interval_s": 58.24
+      },
+      {
+        "settings": {
+          "shortest_green_s": 15,
+          "switch_factor": 2
+        },
+        "mean_delay_s": 136.63,
+        "mean_delay_interval_s": 54.58
+      },
+      {
+        "settings": {
+          "shortest_green_s": 15,
+          "switch_factor": 3
+        },
+        "mean_delay_s": 138.07,
+        "mean_delay_interval_s": 56.97
+      },
+      {
+        "settings": {
+          "shortest_green_s": 20,
+          "switch_factor": 1.3
+        },
+        "mean_delay_s": 143.46,
+        "mean_delay_interval_s": 56.6
+      },
+      {
+        "settings": {
+          "shortest_green_s": 20,
+          "switch_factor": 2
+        },
+        "mean_delay_s": 137.09,
+        "mean_delay_interval_s": 54.42
+      },
+      {
+        "settings": {
+          "shortest_green_s": 20,
+          "switch_factor": 3
+        },
+        "mean_delay_s": 139.12,
+        "mean_delay_interval_s": 57.9
+      }
+    ],
+    "actuated": [
+      {
+        "settings": {
+          "shortest_green_s": 5,
+          "longest_gap_s": 2
+        },
+        "mean_delay_s": 152.47,
+        "mean_delay_interval_s": 74.79
+      },
+      {
+        "settings": {
+          "shortest_green_s": 5,
+          "longest_gap_s": 3
+        },
+        "mean_delay_s": 126.86,
+        "mean_delay_interval_s": 58.71
+      },
+      {
+        "settings": {
+          "shortest_green_s": 5,
+          "longest_gap_s": 4
+        },
+        "mean_delay_s": 131.01,
+        "mean_delay_interval_s": 62.23
+      },
+      {
+        "settings": {
+          "shortest_green_s": 5,
+          "longest_gap_s": 5
+        },
+        "mean_delay_s": 135.09,
+        "mean_delay_interval_s": 61.47
+      },
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "longest_gap_s": 2
+        },
+        "mean_delay_s": 135.92,
+        "mean_delay_interval_s": 63.57
+      },
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "longest_gap_s": 3
+        },
+        "mean_delay_s": 124.06,
+        "mean_delay_interval_s": 60.42
+      },
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "longest_gap_s": 4
+        },
+        "mean_delay_s": 125.76,
+        "mean_delay_interval_s": 59.25
+      },
+      {
+        "settings": {
+          "shortest_green_s": 10,
+          "longest_gap_s": 5
+        },
+        "mean_delay_s": 131.36,
+        "mean_delay_interval_s": 61.06
+      }
+    ]
+  }
+}

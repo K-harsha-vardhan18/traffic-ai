@@ -16,6 +16,7 @@ import random
 import xml.etree.ElementTree as ET
 
 from . import demand as demand_model, vehicles as vehicle_model
+from .baselines import settings_of
 from .controllers import CONTROLLERS, ControllerConfig
 from .demand import Demand, DemandProfile, parse_profile
 from .network import NetworkSpec, route_choices
@@ -78,6 +79,7 @@ class Config:
             raise ValueError("controller min_green_s exceeds max_green_s")
         if not _whole_steps(c.interval_s, self.step_length):
             raise ValueError("controller interval_s must be a whole number of steps")
+        settings_of(c)                 # refuses settings the controller does not have
 
 
 def _finite_positive(x) -> bool:
@@ -158,7 +160,7 @@ def load_scenario(name: str | None = None, path: Path | None = None, **overrides
     """Load a registry scenario by name, or a YAML file by path, then apply overrides.
 
     Overrides use Config field names (seed, duration, step_length,
-    time_to_teleport, gui, controller_type); ``None`` values are ignored.
+    time_to_teleport, gui, controller_type, controller_settings); ``None`` values are ignored.
     """
     if (name is None) == (path is None):
         raise ValueError("give exactly one of a scenario name or a scenario file path")
@@ -171,9 +173,27 @@ def load_scenario(name: str | None = None, path: Path | None = None, **overrides
     config = parse_scenario(Path(path).read_text(encoding="utf-8"), expected)
     overrides = {k: v for k, v in overrides.items() if v is not None}
     controller_type = overrides.pop("controller_type", None)
-    if controller_type is not None:
-        overrides["controller"] = replace(config.controller, type=controller_type)
+    controller_settings = overrides.pop("controller_settings", None)
+    if controller_type is not None or controller_settings is not None:
+        overrides["controller"] = replace(config.controller, type=controller_type or config.controller.type,
+                                          settings=controller_settings)
     return replace(config, **overrides)
+
+
+def average_lane_vph(config: Config) -> dict[str, float]:
+    """Vehicles per hour on every incoming lane in an average run, as a traffic survey would give them.
+
+    From the scenario's ranges and routes only; the seed is not used (decision 0020)."""
+    entries = demand_model.entry_routes(config.network)
+    profile = config.demand_profile
+    per_entry = profile.average_vph(config.duration, len(entries)) if profile else config.demand_vph
+    roads: dict[str, float] = {}
+    for routes in entries.values():
+        for route in routes:
+            for road in route[:-1]:
+                roads[road] = roads.get(road, 0.0) + per_entry / len(routes)
+    lanes = config.network.lanes_per_direction
+    return {f"{road}_{i}": flow / lanes for road, flow in sorted(roads.items()) for i in range(lanes)}
 
 
 def drawn_demand(config: Config) -> Demand:

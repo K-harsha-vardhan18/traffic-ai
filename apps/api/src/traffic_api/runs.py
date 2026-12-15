@@ -235,9 +235,11 @@ class ManagedRun:
             return self.kpis.document(self.run_id) if self.kpis is not None else None
 
     def _publish(self, update: dict[str, Any]) -> None:
-        # Record first, then fan out: every message a client sees is in updates.jsonl.
+        # Record first, then fan out: every message a client sees is already in updates.jsonl. The flush
+        # matters for the last one: a client may read the file as soon as the run has ended.
         if self._updates is not None and not self._updates.closed:
             self._updates.write(json.dumps(update, allow_nan=False) + "\n")
+            self._updates.flush()
         self.hub.publish(update)
 
     def _transition(self, change: Callable[[], None]) -> None:
@@ -257,7 +259,7 @@ class ManagedRun:
                     state = self.runner.state
                     if state == "running":
                         self.runner.step()
-                        for handle in (self._files[0], self._updates, self._forecasts):
+                        for handle in (self._files[0], self._forecasts):     # updates: see _publish
                             handle.flush()
                         state = self.runner.state
                 if state == "paused":

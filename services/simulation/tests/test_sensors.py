@@ -243,7 +243,8 @@ class InformationBarrier(unittest.TestCase):
         self.assertEqual({f.name for f in fields(Snapshot)},
                          {"time_s", "signals", "lane_intersections", "sensor_time_s", "sensors", "queues"})
         self.assertEqual({f.name for f in fields(NetworkInfo)},
-                         {"lane_intersections", "phases", "lane_lengths_m", "detectors"})
+                         {"lane_intersections", "phases", "lane_lengths_m", "detectors",
+                          "signals", "average_vph"})        # fixed facts, decision 0020
 
 
 class ScrambledBackend(TraCIBackend):

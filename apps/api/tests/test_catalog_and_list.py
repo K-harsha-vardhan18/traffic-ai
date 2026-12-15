@@ -69,6 +69,6 @@ def test_controller_reaches_the_runs_effective_config(client):
 def test_a_different_controller_for_an_existing_run_is_a_conflict(client):
     run = new_run()
     client.post("/v1/runs", json=run)
-    response = client.post("/v1/runs", json=run | {"controller_type": "max_pressure"})
+    assert client.post("/v1/runs", json=run | {"controller_type": "max_pressure"}).status_code == 409
     # Unregistered names are rejected before the stored run is compared.
-    assert response.status_code == 422
+    assert client.post("/v1/runs", json=run | {"controller_type": "unknown"}).status_code == 422

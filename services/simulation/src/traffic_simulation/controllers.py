@@ -18,7 +18,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import math
 from types import MappingProxyType
-from typing import Mapping
+from typing import Any, Mapping
 
 from .sensors import Detector, LaneSensors, QueueEstimate
 
@@ -29,6 +29,8 @@ class ControllerConfig:
     interval_s: float = 5
     min_green_s: float = 5
     max_green_s: float = 60
+    # Replaces the tuned settings of a baseline controller for one run (baselines.py, decision 0020).
+    settings: Mapping[str, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,10 @@ class NetworkInfo:
     phases: Mapping[str, list] = field(default_factory=dict)  # intersection -> SUMO phase dicts
     lane_lengths_m: Mapping[str, float] = field(default_factory=dict)
     detectors: tuple[Detector, ...] = ()           # where the sensors are
+    # Intersection -> its phases, and the lane, exit and share of every movement (decision 0019).
+    signals: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # Vehicles per hour on each lane in an average run of the scenario; says nothing about this run.
+    average_vph: Mapping[str, float] = field(default_factory=dict)
 
     @property
     def intersections(self) -> list[str]:
@@ -101,18 +107,27 @@ class Controller(ABC):
         """Return commands for this decision point; an empty list keeps the plan."""
 
 
+CONTROLLERS: dict[str, type[Controller]] = {}
+
+
+def register(controller: type[Controller]) -> type[Controller]:
+    """Class decorator: makes a controller available by its name, everywhere."""
+    if not controller.name or controller.name in CONTROLLERS:
+        raise ValueError(f"controller name {controller.name!r} is empty or taken")
+    CONTROLLERS[controller.name] = controller
+    return controller
+
+
+@register
 class FixedTimeController(Controller):
-    """Run the static programs compiled by netconvert, unchanged."""
+    """Fixed signals: 30 s of green for each direction, always the same."""
+
+    # These are the static programs that netconvert compiled, unchanged.
 
     name = "fixed_time"
 
     def decide(self, snapshot: Snapshot) -> list[GreenDurationCommand]:
         return []
-
-
-CONTROLLERS: dict[str, type[Controller]] = {
-    FixedTimeController.name: FixedTimeController,
-}
 
 
 def create_controller(config: ControllerConfig) -> Controller:
@@ -151,3 +166,6 @@ def controller_catalog() -> list[dict]:
     """Registered controllers for the browser's run form (ScenarioCatalog, decision 0008)."""
     return [{"controller_type": name, "description": (cls.__doc__ or name).strip().splitlines()[0]}
             for name, cls in sorted(CONTROLLERS.items())]
+
+
+from . import baselines  # noqa: E402,F401  registers the other controllers; needs the classes above

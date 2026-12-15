@@ -110,6 +110,28 @@ def test_commands_work_over_http_with_sumo(api):
     assert sum(i["arrivals"] for w in kpis["windows"] for i in w["intersections"]) > 0
 
 
+def test_every_controller_can_be_started_over_http(api):
+    """Decision 0020: whatever the catalog offers on the Runs page works, with valid live messages."""
+    from api_helpers import command, new_run, wait_for
+    from traffic_ingestion.contracts import validate_contract
+
+    offered = [c["controller_type"] for c in api.get("/v1/scenarios").json()["controllers"]]
+    assert offered == ["actuated", "fixed_time", "max_pressure", "reactive", "webster"]
+    for name in offered:
+        run = new_run(scenario_id="medium", duration_s=90, seed=42, controller_type=name)
+        run_id = run["run_id"]
+        assert api.post("/v1/runs", json=run).status_code == 201, name
+        assert api.post(f"/v1/runs/{run_id}/commands", json=command(run_id, "start")).status_code == 202, name
+        wait_for(lambda: api.get(f"/v1/runs/{run_id}").json()["status"] == "completed", timeout=60)
+        stored = api.get(f"/v1/runs/{run_id}").json()
+        assert stored["controller_type"] == name
+        metadata = json.loads((api.runs_dir / run_id / "metadata.json").read_text(encoding="utf-8"))
+        assert metadata["config"]["controller"]["type"] == name
+        assert bool(metadata["controller_settings"]) == (name != "fixed_time")
+        for line in (api.runs_dir / run_id / "updates.jsonl").read_text(encoding="utf-8").splitlines():
+            validate_contract("SimulationUpdate.schema.json", json.loads(line))
+
+
 def test_stop_over_http_ends_sumo(api):
     from api_helpers import command, new_run, wait_for
 
