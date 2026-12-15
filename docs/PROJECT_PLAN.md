@@ -101,7 +101,7 @@ Goal: Predict future arrivals rather than reacting only to current traffic.
 
 18. **Create forecasting features** — lagged arrivals, recent queue growth, signal phase, time features (decision 0016 leaves out the time since the start of the run: it would teach the model our generator, where the peak is always mid-run). *Done when:* a reproducible training dataset exists without future leakage.
 19. **Train an XGBoost arrival model** — predict arrivals for the next control horizon with time-based train/validation. *Done when:* predictions and MAE are saved for unseen scenarios.
-20. **Serve live forecasts** — load the model and forecast during simulation. *Done when:* dashboard shows predicted vs actual arrivals.
+20. **Serve live forecasts** — load the model and forecast during simulation (decision 0018). *Done when:* dashboard shows predicted vs actual arrivals.
 
 ## Phase 6 — Queueing theory and optimization
 Goal: Turn forecasts into mathematically justified signal-timing decisions.

@@ -2,7 +2,7 @@
 
 Owner: Forecasting. Forecasts how many vehicles will arrive on every incoming lane in the next four
 15 s blocks: the features and training dataset (step 18, decision 0016) and the model (step 19,
-decision 0017). Live forecasts follow in step 20.
+decision 0017). Runs started through the API forecast live (step 20, decision 0018).
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -c constraints.txt -e services/simulation -e "services/forecasting[model]"
@@ -38,13 +38,16 @@ Scores on the ten tuning seeds, which the model was not trained on (errors in ve
 | True number inside the range (intended: 80% or more) | 87% | 82% | 80% | 81% |
 
 - **features.py**: `FeatureBuilder` gets one sensor interval at a time and returns the features for that
-  moment, so it cannot use later data. Live forecasts (step 20) must use the same class.
+  moment, so it cannot use later data. The dataset and live forecasts use the same class.
 - **dataset.py**: reads runs, adds the arrivals that followed, and saves `dataset.npz` and
   `dataset.json` (seeds, runs, feature names, versions, hash). `load()` checks the hash and the seeds;
   `Dataset.rows("train")` and `rows("tuning")` select a split.
 - **model.py**: training, saving, loading, predicting, and `TrafficForecast` 2.0.0 messages.
 - **scores.py**: errors next to the two simple forecasts, and how often the range holds. All scores of
   the committed model are in its `model.json`.
+- **live.py**: `LiveForecaster` forecasts during a run from the sensor reports in memory and builds the
+  `ForecastReport` 1.0.0, which puts the real arrivals next to the forecasts. `create()` refuses test
+  seeds and other road networks (`ForecastsUnavailable`).
 - **final_test.py**: scores a finished model on the test seeds. **Run it once, in step 28**, for the
   final model. After that the test seeds cannot judge a changed model any more.
 

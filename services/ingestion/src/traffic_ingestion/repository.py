@@ -15,7 +15,9 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .errors import (
+    BatchValidationError,
     DomainValidationError,
+    ForecastConflictError,
     IngestionError,
     InvalidRunStatusTransition,
     ObservationConflictError,
@@ -25,9 +27,11 @@ from .errors import (
 from .contracts import RUN_SCHEMA_VERSION
 from .jsonl import read_jsonl
 from .validation import (
+    FORECAST_FIELDS,
     OBSERVATION_FIELDS,
     RUN_STATUSES,
     ValidatedBatch,
+    validate_forecast,
     validate_observation_batch,
     validate_run,
 )
@@ -77,6 +81,19 @@ SELECT * FROM unnest(
 )
 ON CONFLICT (observation_id) DO NOTHING
 RETURNING observation_id
+"""
+
+_FORECAST_SELECT = f"SELECT {', '.join(FORECAST_FIELDS)} FROM traffic_forecasts"
+_INSERT_FORECASTS = f"""
+INSERT INTO traffic_forecasts ({', '.join(FORECAST_FIELDS)})
+SELECT * FROM unnest(
+    %s::text[], %s::uuid[], %s::uuid[], %s::text[], %s::text[],
+    %s::double precision[], %s::double precision[], %s::double precision[],
+    %s::double precision[], %s::double precision[], %s::double precision[],
+    %s::text[]
+)
+ON CONFLICT (forecast_id) DO NOTHING
+RETURNING forecast_id
 """
 
 
@@ -146,6 +163,10 @@ def _observation_payload(row: Mapping[str, Any]) -> dict[str, Any]:
         "mean_speed_mps": row["mean_speed_mps"],
     }
     return {field: payload[field] for field in OBSERVATION_FIELDS}
+
+
+def _forecast_payload(row: Mapping[str, Any]) -> dict[str, Any]:
+    return {field: str(row[field]) if field in ("run_id", "forecast_id") else row[field] for field in FORECAST_FIELDS}
 
 
 def _same_observation(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
@@ -462,6 +483,66 @@ def ingest_observations(
         payloads, expected_run_id, explicit_schema_dir
     )
     return _ingest_validated_batch(conn, batch)
+
+
+def ingest_forecasts(
+    conn: psycopg.Connection,
+    payloads: Iterable[Mapping[str, Any]],
+    expected_run_id: str,
+    explicit_schema_dir: str | None = None,
+) -> IngestResult:
+    """Validate and insert TrafficForecasts of one run in the caller's transaction.
+
+    Storing an identical forecast again changes nothing; one with the same id or the same
+    run, lane, issue time, horizon and model but other contents is refused.
+    """
+    rows = [validate_forecast(payload, explicit_schema_dir) for payload in payloads]
+    if any(row["run_id"] != expected_run_id for row in rows):
+        raise BatchValidationError(f"forecasts must all belong to run {expected_run_id}")
+    inserted = 0
+    with conn.cursor() as cursor:
+        for chunk in _chunks(rows, INSERT_CHUNK_SIZE):
+            try:
+                cursor.execute(_INSERT_FORECASTS, tuple([row[field] for row in chunk] for field in FORECAST_FIELDS))
+            except ForeignKeyViolation as exc:
+                raise UnknownRunError(f"run {expected_run_id} does not exist") from exc
+            except UniqueViolation as exc:
+                raise ForecastConflictError(
+                    "a forecast for the same lane, issue time, horizon and model "
+                    "already exists with a different forecast_id"
+                ) from exc
+            new = len(cursor.fetchall())
+            inserted += new
+            if new < len(chunk):
+                cursor.execute(
+                    _FORECAST_SELECT + " WHERE forecast_id = ANY(%s::uuid[])",
+                    ([row["forecast_id"] for row in chunk],),
+                )
+                stored = {str(row["forecast_id"]): _forecast_payload(row) for row in cursor.fetchall()}
+                for row in chunk:
+                    if stored[row["forecast_id"]] != row:
+                        raise ForecastConflictError(
+                            f"forecast_id {row['forecast_id']} already exists with different contents"
+                        )
+    return IngestResult(expected_run_id, len(rows), inserted, len(rows) - inserted)
+
+
+def query_forecasts(
+    conn: psycopg.Connection,
+    run_id: str,
+    *,
+    lane_id: str | None = None,
+    horizon_s: float | None = None,
+) -> list[dict[str, Any]]:
+    """All forecasts of a run as TrafficForecast payloads, by issue time, lane and horizon."""
+    with conn.cursor() as cursor:
+        cursor.execute(
+            _FORECAST_SELECT + " WHERE run_id = %s AND (%s::text IS NULL OR lane_id = %s) "
+            "AND (%s::double precision IS NULL OR horizon_s = %s) "
+            "ORDER BY issued_at_simulation_time_s, lane_id, horizon_s, model_version",
+            (run_id, lane_id, lane_id, horizon_s, horizon_s),
+        )
+        return [_forecast_payload(row) for row in cursor.fetchall()]
 
 
 def ingest_jsonl(

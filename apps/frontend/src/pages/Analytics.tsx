@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
+import { fetchKpis } from '../api';
 import { KpiChart } from '../components/KpiChart';
 import { approachLabel } from '../components/traffic';
 import { Card, KpiTile, formatClock } from '../components/ui';
@@ -7,7 +8,7 @@ import type { TrafficKpis } from '../contracts';
 import { intersectionSeries, kpiIntersectionIds, pickIntersection } from '../data/kpis';
 import sample from '../data/kpis-sample.json';
 import { useDashboard } from '../live/DashboardContext';
-import { useKpis } from '../live/useKpis';
+import { useRunReport } from '../live/useRunReport';
 
 // Recorded from a real 600 s `medium` corridor run (60 s windows); shown when no run is selected.
 const SAMPLE = sample as TrafficKpis;
@@ -18,7 +19,7 @@ export function Analytics() {
   const { watchedRunId, live } = useDashboard();
   const [params, setParams] = useSearchParams();
   const status = live.update?.status;
-  const { kpis: fetched, loading, error } = useKpis(watchedRunId, status === 'running' || status === 'paused');
+  const { report: fetched, loading, error } = useRunReport(watchedRunId, status === 'running' || status === 'paused', fetchKpis);
   const kpis = watchedRunId ? fetched : SAMPLE;
 
   const ids = useMemo(() => (kpis ? kpiIntersectionIds(kpis) : []), [kpis]);

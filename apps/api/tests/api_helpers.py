@@ -17,7 +17,8 @@ class FakeBackend:
     jam_spacing_m = 7.5
     detectors = [Detector("W_J1_0", "J1", "stop", 95.0), Detector("W_J1_0", "J1", "advance", 10.0)]
     signal_lanes = {"J1": ["W_J1_0"] * 4}
-    metadata = {"sumo_version": [0, "fake"], "command": ["fake"]}
+    metadata = {"sumo_version": [0, "fake"], "command": ["fake"],
+                "lanes": {"W_J1_0": {"intersection_id": "J1", "length_m": 100.0, "fed_by": []}}}
 
     def __init__(self, directory):
         self.directory = directory

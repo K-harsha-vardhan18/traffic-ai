@@ -10,7 +10,14 @@ const NAV = [
   { to: '/network', label: 'Network' },
   { to: '/runs', label: 'Runs' },
   { to: '/analytics', label: 'Analytics' },
+  { to: '/forecasts', label: 'Forecasts' },
 ];
+
+// Pages that show a finished run from its files.
+const RECORDED: Record<string, string> = {
+  '/analytics': 'Charts below come from the run’s recorded KPIs.',
+  '/forecasts': 'Charts below come from the run’s recorded forecasts.',
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -172,9 +179,7 @@ function Shell() {
         {watchedRunId && live.phase === 'error' && (
           <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 md:px-6 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
             {live.message}{live.message && !/[.!?]$/.test(live.message) ? '. ' : ' '}
-            {!isLive && (location.pathname === '/analytics'
-              ? 'Charts below come from the run’s recorded KPIs.'
-              : 'Showing synthetic placeholder data instead.')}
+            {!isLive && (RECORDED[location.pathname] ?? 'Showing synthetic placeholder data instead.')}
           </div>
         )}
         {watchedRunId && live.phase === 'connecting' && (

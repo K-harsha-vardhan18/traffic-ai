@@ -23,6 +23,10 @@ class ObservationConflictError(IngestionError):
     """An observation conflicts with already persisted data."""
 
 
+class ForecastConflictError(IngestionError):
+    """A forecast conflicts with already persisted data."""
+
+
 class RunConflictError(IngestionError):
     """A run ID already exists with different immutable configuration."""
 

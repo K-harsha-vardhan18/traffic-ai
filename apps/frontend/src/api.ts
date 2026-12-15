@@ -1,5 +1,5 @@
 // Calls to the traffic API (same origin; the Vite dev server proxies /v1 to it).
-import type { CommandAction, ScenarioCatalog, SimulationRun, TrafficKpis } from './contracts';
+import type { CommandAction, ForecastReport, ScenarioCatalog, SimulationRun, TrafficKpis } from './contracts';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -40,3 +40,7 @@ export const sendCommand = (runId: string, action: CommandAction) =>
 
 /** TrafficKpis for a run: live while it runs in the API, else its kpis.json (decision 0010). */
 export const fetchKpis = (runId: string) => request<TrafficKpis>(`/v1/runs/${encodeURIComponent(runId)}/kpis`);
+
+/** ForecastReport for one horizon: live, else the run's forecast_report.json (decision 0018). */
+export const fetchForecasts = (runId: string, horizonS: number) =>
+  request<ForecastReport>(`/v1/runs/${encodeURIComponent(runId)}/forecasts?horizon_s=${horizonS}`);

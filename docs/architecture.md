@@ -20,7 +20,7 @@ and terminate its owned process on completion, errors, and cancellation. The ini
 is three intersections; no network/scenario is delivered in this initialization.
 
 Ingestion will validate schema/version and deduplicate observations before persistence.
-Forecasting will predict lane queue length at a stated future simulation horizon.
+Forecasting predicts the arrivals per lane within stated horizons, in memory during a run (decision 0018).
 Optimization will propose phase durations; Simulation must reject invalid, stale, or unsafe
 transitions using the network's phase definitions and clearance rules. JSON Schema alone
 cannot prove signal safety. No decision is applied to real roads.

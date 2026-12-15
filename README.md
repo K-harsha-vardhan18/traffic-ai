@@ -36,6 +36,9 @@ and controller, press **Start and watch**, then pause, resume or stop from the h
 dev server forwards API calls to the stack's API on port 8000. **Analytics** (or **Charts** in
 the run list) shows queue length, arrival rate vs throughput and mean delay per intersection,
 one point per 60 s window (`TRAFFIC_KPI_WINDOW_S`), refreshed while the run is live.
+**Forecasts** shows how many vehicles the model expects at each approach, with a range, next to
+the number that really arrived. Choose the scenario `varied` for the kind of traffic the model was
+trained on; runs with a test seed (9001-9020) get no forecasts.
 
 ### Control a run over HTTP
 With the stack up, the API starts SUMO runs itself and stores their data live
@@ -56,6 +59,7 @@ Send-RunCommand start    # then: pause, resume, stop
 # Watch it live: npm.cmd run dev:frontend, then open http://127.0.0.1:5173/?run=$run
 Invoke-RestMethod "$api/v1/runs/$run"
 Invoke-RestMethod "$api/v1/runs/$run/kpis"   # TrafficKpis: queues, rates, delay per window
+Invoke-RestMethod "$api/v1/runs/$run/forecasts?horizon_s=60"   # ForecastReport: predicted and real arrivals
 ```
 
 ## Layout
@@ -72,7 +76,7 @@ versions used in containers and CI. CLAUDE.md lists the full set of commands.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e apps/api -e ".[dev]"
+.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e "services/forecasting[model]" -e apps/api -e ".[dev]"
 # Run endpoints need PostgreSQL (DATABASE_URL, migrated) and SUMO; /healthz works without them.
 .venv/Scripts/python -m uvicorn traffic_api.main:app --host 127.0.0.1 --port 8000
 ```
@@ -90,7 +94,8 @@ the frontend prints its own local URL (http://127.0.0.1:5173) and shows the dash
 with synthetic placeholder data (apps/frontend/README.md).
 
 Install only the service you work on, e.g. `.venv/Scripts/python -m pip install -e services/simulation`
-(`services/forecasting` and `apps/api` also need `services/simulation` in the same command).
+(`services/forecasting` also needs `services/simulation` in the same command; `apps/api` needs
+simulation, ingestion and forecasting).
 Optimization currently has no third-party runtime dependencies. TraCI is a client dependency;
 installing it does not install the SUMO executable. Match client/server versions later.
 
