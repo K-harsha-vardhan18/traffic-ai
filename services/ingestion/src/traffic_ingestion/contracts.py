@@ -19,9 +19,10 @@ from .errors import ContractValidationError
 
 OBSERVATION_SCHEMA = "TrafficObservation.schema.json"
 RUN_SCHEMA = "SimulationRun.schema.json"
+FORECAST_SCHEMA = "TrafficForecast.schema.json"
 # Version each schema file defines. Older SimulationRun payloads are upcast
 # in validation.validate_run; other versions are rejected.
-SCHEMA_VERSIONS = {OBSERVATION_SCHEMA: "1.0.0", RUN_SCHEMA: "1.2.0"}
+SCHEMA_VERSIONS = {OBSERVATION_SCHEMA: "1.0.0", RUN_SCHEMA: "1.2.0", FORECAST_SCHEMA: "2.0.0"}
 RUN_SCHEMA_VERSION = SCHEMA_VERSIONS[RUN_SCHEMA]
 
 

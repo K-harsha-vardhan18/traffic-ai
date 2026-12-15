@@ -19,6 +19,16 @@ def validator(schema_path=None):
     return Draft202012Validator(schema, format_checker=FormatChecker()).validate
 
 
+def contract_validator(name, check):
+    """Checks a payload against the shared schema ``name`` and then its domain rules ``check``."""
+    schema = validator(repository_root() / f"packages/contracts/schemas/{name}.schema.json")
+
+    def validate(payload):
+        schema(payload)
+        check(payload)
+    return validate
+
+
 def observation(run_id, step, time, interval, lane, intersection, values):
     count = values["vehicle_count"]
     queue = values["queue_length_vehicles"]

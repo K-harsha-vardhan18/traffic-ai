@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:ForecastReport:1.0.0",
+  "title": "ForecastReport",
+  "description": "Forecast and real arrivals of one run, per horizon and lane (decision 0018). Every list inside a lane has one value per entry of issued_at_s. Values are rounded; the exact forecasts are TrafficForecast messages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "model_version",
+    "simulation_time_s",
+    "range_percent",
+    "traffic",
+    "issued_at_s",
+    "horizons"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "simulation_time_s": {
+      "description": "End of the latest sensor interval the report covers.",
+      "type": "number",
+      "minimum": 0
+    },
+    "range_percent": {
+      "description": "The intended share of cases in which the true number lies inside the range.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 100
+    },
+    "traffic": {
+      "description": "unseen: the kind of traffic the model learned from, with another seed. training: a run the model was trained on. other: a scenario it was not trained on.",
+      "enum": [
+        "unseen",
+        "training",
+        "other"
+      ]
+    },
+    "issued_at_s": {
+      "description": "When the forecasts were made, in increasing order.",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      }
+    },
+    "horizons": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "horizon_s",
+          "scores",
+          "lanes"
+        ],
+        "properties": {
+          "horizon_s": {
+            "description": "Arrivals are counted from the issue time until this much later.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "scores": {
+            "description": "Over all lanes and all forecasts whose real number is known; null while there are none. Errors are mean absolute errors in vehicles.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "forecasts",
+              "mean_arrivals",
+              "model_error",
+              "last_period_error",
+              "average_5min_error",
+              "bias",
+              "inside_range_percent"
+            ],
+            "properties": {
+              "forecasts": {
+                "description": "Number of forecasts checked.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "mean_arrivals": {
+                "type": "number",
+                "minimum": 0
+              },
+              "model_error": {
+                "type": "number",
+                "minimum": 0
+              },
+              "last_period_error": {
+                "description": "Error of the simple forecast: as many as in the last period of this length.",
+                "type": "number",
+                "minimum": 0
+              },
+              "average_5min_error": {
+                "description": "Error of the simple forecast: the average of the last 5 minutes.",
+                "type": "number",
+                "minimum": 0
+              },
+              "bias": {
+                "description": "Mean of expected minus real; negative means too few were expected.",
+                "type": "number"
+              },
+              "inside_range_percent": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          },
+          "lanes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "lane_id",
+                "intersection_id",
+                "expected",
+                "low",
+                "high",
+                "actual"
+              ],
+              "properties": {
+                "lane_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "intersection_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expected": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "low": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "high": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "actual": {
+                  "description": "Vehicles counted by the advance sensor; null until the horizon has passed.",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

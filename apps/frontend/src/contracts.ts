@@ -77,6 +77,37 @@ export interface ScenarioCatalog {
   controllers: { controller_type: string; description: string }[];
 }
 
+/** ForecastReport 1.0.0: predicted and real arrivals per horizon and lane (decision 0018) */
+export interface ForecastReport {
+  schema_version: '1.0.0';
+  run_id: string;
+  model_version: string;
+  simulation_time_s: number;
+  range_percent: number;
+  traffic: 'unseen' | 'training' | 'other';
+  issued_at_s: number[];
+  horizons: {
+    horizon_s: number;
+    scores: {                      // null until a forecast can be checked
+      forecasts: number;
+      mean_arrivals: number;
+      model_error: number;
+      last_period_error: number;
+      average_5min_error: number;
+      bias: number;
+      inside_range_percent: number;
+    } | null;
+    lanes: {                       // every list has one value per entry of issued_at_s
+      lane_id: string;
+      intersection_id: string;
+      expected: number[];
+      low: number[];
+      high: number[];
+      actual: (number | null)[];   // null until the horizon has passed
+    }[];
+  }[];
+}
+
 /** SimulationCommand 1.1.0 */
 export type CommandAction = 'start' | 'pause' | 'resume' | 'stop';
 

@@ -23,6 +23,9 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
+from traffic_forecasting.live import ForecastsUnavailable, LiveForecaster, create as create_forecaster
+from traffic_forecasting.live import forecast_validator, report_validator
+from traffic_forecasting.model import HORIZONS_S
 from traffic_ingestion.contracts import validate_contract
 from traffic_ingestion.errors import (
     ContractValidationError,
@@ -110,6 +113,9 @@ class ManagedRun:
         self.kpis: KpiCollector | None = None
         # Spillback events (decision 0013), written to spillback.json.
         self.spillback: SpillbackDetector | None = None
+        # Arrival forecasts (decision 0018): forecasts.jsonl, and forecast_report.json at the end.
+        self.forecaster: LiveForecaster | None = None
+        self.no_forecasts: str | None = None            # why there is no forecaster
 
     @property
     def active(self) -> bool:
@@ -125,7 +131,8 @@ class ManagedRun:
         self._updates = (self.directory / "updates.jsonl").open("w", encoding="utf-8")
         detectors = (self.directory / "detectors.jsonl").open("w", encoding="utf-8")
         signals = (self.directory / "signals.jsonl").open("w", encoding="utf-8")
-        self._files = [observations, diagnostics, self._updates, detectors, signals]
+        self._forecasts = (self.directory / "forecasts.jsonl").open("w", encoding="utf-8")
+        self._files = [observations, diagnostics, self._updates, detectors, signals, self._forecasts]
         # What the road sensors measured (DetectorObservation, decision 0014) and the signal each
         # lane saw (SignalObservation, decision 0016).
         self.runner = Runner(self.config, self.backend, validator(), row_writer(observations), row_writer(diagnostics),
@@ -148,9 +155,23 @@ class ManagedRun:
             self._write_summary()
             self.done.set()
             raise
+        self._start_forecasts()
         self.runner.after_step = self._after_step
-        write_json_atomic(self.directory / "metadata.json",
-                          {"config": asdict(self.config), "run_id": self.run_id, **self.backend.metadata})
+        write_json_atomic(self.directory / "metadata.json", {
+            "config": asdict(self.config), "run_id": self.run_id, **self.backend.metadata,
+            "forecasts": {"model_version": self.forecaster.model.version if self.forecaster else None,
+                          "unavailable": self.no_forecasts}})
+
+    def _start_forecasts(self) -> None:
+        """A run never fails because of its forecasts; it goes on without them."""
+        try:
+            self.forecaster = create_forecaster(self.config, self.run_id, self.backend.metadata,
+                                                row_writer(self._forecasts, forecast_validator()))
+        except ForecastsUnavailable as exc:
+            self.no_forecasts = str(exc)
+        except Exception as exc:
+            log.exception("run %s: could not start forecasting", self.run_id)
+            self.no_forecasts = f"forecasting could not start: {exc}"
 
     def launch(self) -> None:
         self.resumed.set()
@@ -192,6 +213,21 @@ class ManagedRun:
         self.live.after_step(*step)
         self.kpis.after_step(*step)
         self.spillback.after_step(*step)
+        if self.forecaster is not None:
+            try:
+                self.forecaster.after_step(*step)
+            except Exception as exc:
+                log.exception("run %s: forecasting stopped", self.run_id)
+                self.forecaster = None
+                self.no_forecasts = f"forecasting stopped at t={self.runner.time:g} s: {exc}"
+
+    def forecast_report(self, horizon_s: float | None = None) -> dict[str, Any] | None:
+        """The ForecastReport so far, or None before the start and once it is in forecast_report.json.
+        CommandRejected with the reason if the run gets no forecasts."""
+        with self.step_lock:
+            if self.no_forecasts is not None:
+                raise CommandRejected(f"no forecasts for this run: {self.no_forecasts}")
+            return self.forecaster.report(horizon_s) if self.forecaster is not None else None
 
     def kpi_document(self) -> dict[str, Any] | None:
         """The current TrafficKpis report (last window partial), or None before SUMO started."""
@@ -221,7 +257,7 @@ class ManagedRun:
                     state = self.runner.state
                     if state == "running":
                         self.runner.step()
-                        for handle in (self._files[0], self._updates):
+                        for handle in (self._files[0], self._updates, self._forecasts):
                             handle.flush()
                         state = self.runner.state
                 if state == "paused":
@@ -257,8 +293,8 @@ class ManagedRun:
         # summary.json only after observations.jsonl is closed (run-directory protocol).
         for handle in self._files:
             handle.close()
-        # kpis.json and spillback.json, then summary.json last (run-directory protocol); a
-        # failure in either never prevents the summary.
+        # The reports, then summary.json last (run-directory protocol); a failure in one never
+        # prevents the summary.
         try:
             document = self.kpi_document()
             if document is not None:
@@ -274,6 +310,15 @@ class ManagedRun:
                 write_json_atomic(self.directory / "spillback.json", document)
         except Exception:
             log.exception("run %s: could not write spillback.json", self.run_id)
+        try:
+            if self.forecaster is not None:
+                document = self.forecast_report()
+                report_validator()(document)
+                write_json_atomic(self.directory / "forecast_report.json", document)
+        except Exception:
+            log.exception("run %s: could not write forecast_report.json", self.run_id)
+        with self.step_lock:
+            self.forecaster = None      # the report is in the file now; frees the model
         write_json_atomic(self.directory / "summary.json", self.runner.summary())
 
     def _finish(self) -> None:
@@ -435,6 +480,33 @@ class RunManager:
             raise CommandRejected("the run has not started; it has no KPIs yet")
         raise CommandRejected("no KPIs for this run: it is not live in this API process and has no kpis.json "
                               "(runs from before step 15 have none)")
+
+    def forecasts(self, run_id: str, horizon_s: float | None = None) -> dict[str, Any]:
+        """ForecastReport for a run (decision 0018): live from memory, else its forecast_report.json."""
+        if horizon_s not in (None, *HORIZONS_S):
+            raise InvalidPayload(f"horizon_s must be one of {', '.join(map(str, HORIZONS_S))}")
+        run = self.get_run(run_id)
+        run_id = run["run_id"]
+        with self._lock:
+            managed = self._runs.get(run_id)
+        report = managed.forecast_report(horizon_s) if managed is not None else None
+        if report is not None:
+            return report
+        if run["status"] == "created":
+            raise CommandRejected("the run has not started; it has no forecasts yet")
+        directory = self.settings.runs_dir.resolve() / run_id
+        path = directory / "forecast_report.json"
+        if path.is_file():
+            report = json.loads(path.read_text(encoding="utf-8"))
+            report["horizons"] = [entry for entry in report["horizons"] if horizon_s in (None, entry["horizon_s"])]
+            return report
+        reason = None
+        if (directory / "metadata.json").is_file():
+            metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+            reason = metadata.get("forecasts", {}).get("unavailable")
+        raise CommandRejected("no forecasts for this run: " + (
+            reason or "it has no forecast_report.json (it is not live in this API process, forecasting stopped "
+                      "early, or it is from before step 20)"))
 
     def live_hub(self, run_id: str) -> LiveHub | None:
         """The update hub of a run that is live in this process, else None (decision 0007)."""

@@ -2,7 +2,7 @@
 over WebSockets (step 12, decision 0007).
 
 Payloads are the shared contracts: SimulationRun 1.2.0, SimulationCommand 1.1.0, ScenarioCatalog 1.0.0 and
-SimulationUpdate 1.0.0 and TrafficKpis 1.0.0 (decision 0010).
+SimulationUpdate 1.0.0, TrafficKpis 1.0.0 (decision 0010) and ForecastReport 1.0.0 (decision 0018).
 Errors: 404 unknown run, 409 invalid state or reused command_id, 422 invalid payload,
 503 database not configured or unreachable.
 """
@@ -88,6 +88,13 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
         """TrafficKpis 1.0.0 (decision 0010): live from memory for a run this process controls,
         else the run's kpis.json. 404 unknown run, 409 no KPIs available."""
         return runs(request).kpis(run_id)
+
+    @app.get("/v1/runs/{run_id}/forecasts")
+    def forecasts(request: Request, run_id: str, horizon_s: float | None = None) -> dict[str, Any]:
+        """ForecastReport 1.0.0 (decision 0018): predicted and real arrivals, for one horizon or all.
+        Live from memory, else the run's forecast_report.json. 404 unknown run, 409 no forecasts
+        (with the reason), 422 unknown horizon."""
+        return runs(request).forecasts(run_id, horizon_s)
 
     @app.websocket("/v1/runs/{run_id}/live")
     async def live(websocket: WebSocket, run_id: str) -> None:

@@ -8,8 +8,10 @@ Run-directory protocol (written by ``traffic_simulation``):
 - ``metadata.json`` appears (atomically) once SUMO has started; it carries the
   run UUID and the effective scenario config.
 - ``observations.jsonl`` is appended and flushed every simulation step.
-- ``summary.json`` appears (atomically) only after observations.jsonl is
-  closed, so its presence means no more lines will follow.
+- ``forecasts.jsonl`` (optional, runs with live forecasts) is appended and
+  flushed the same way; its TrafficForecasts are stored too (decision 0018).
+- ``summary.json`` appears (atomically) only after both are closed, so its
+  presence means no more lines will follow.
 """
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from .contracts import RUN_SCHEMA_VERSION
 from .errors import IngestionError, JsonlError
 from .repository import (
     get_run,
+    ingest_forecasts,
     ingest_observations,
     register_run,
     store_run_metadata,
@@ -84,6 +87,7 @@ class FollowProgress:
     inserted: int = 0
     duplicates: int = 0
     batches: int = 0
+    forecasts: int = 0                  # stored by this follower
     latest_simulation_time_s: float | None = None
     status: str = "running"
 
@@ -150,7 +154,7 @@ def follow_run(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
 ) -> FollowProgress:
-    """Register the run, stream its observations into PostgreSQL, and record its outcome.
+    """Register the run, stream its observations and forecasts into PostgreSQL, and record its outcome.
 
     Each batch is validated and committed on its own, so rows are queryable
     while the simulation is still running. Re-following a run is safe:
@@ -170,6 +174,7 @@ def follow_run(
 
     progress = FollowProgress(run_id=run_id, status=get_run(conn, run_id)["status"])
     tail = JsonlTail(run_dir / "observations.jsonl")
+    forecast_tail = JsonlTail(run_dir / "forecasts.jsonl")
     last_activity = clock()
 
     def ingest(rows):
@@ -189,6 +194,16 @@ def follow_run(
             if on_batch is not None:
                 on_batch(progress)
 
+    def store_forecasts(rows):
+        for start in range(0, len(rows), batch_size):
+            try:
+                result = ingest_forecasts(conn, rows[start:start + batch_size], run_id, explicit_schema_dir)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            progress.forecasts += result.inserted
+
     while True:
         # Check for the summary BEFORE reading, so lines written just before it
         # are always picked up by the read that follows.
@@ -197,6 +212,7 @@ def follow_run(
         if rows:
             ingest(rows)
             last_activity = clock()
+        store_forecasts(forecast_tail.read_new())
         if summary is not None:
             break
         if not rows and clock() - last_activity > idle_timeout_s and _is_paused(conn, run_id):
@@ -216,8 +232,9 @@ def follow_run(
         if not rows:
             sleep(poll_interval_s)
 
-    if tail.has_partial_line:
-        raise JsonlError(f"{tail.path}: last line is incomplete although the run has finished")
+    for finished in (tail, forecast_tail):
+        if finished.has_partial_line:
+            raise JsonlError(f"{finished.path}: last line is incomplete although the run has finished")
     status = summary.get("status")
     if status not in TERMINAL_STATUSES:
         raise IngestionError(f"summary.json has non-terminal status {status!r}")

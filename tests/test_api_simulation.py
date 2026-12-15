@@ -164,3 +164,63 @@ def test_live_updates_change_while_sumo_runs(api):
     for update in updates:
         validate_update(update)
         assert recorded[update["sequence"]] == update       # live and replay are the same messages
+
+
+def test_live_forecasts_with_sumo(api, tmp_path):
+    """Step 20: predicted and real arrivals of a real run, recomputed from its recorded files."""
+    from api_helpers import command, new_run, wait_for
+    from traffic_forecasting.dataset import read_run, run_features
+    from traffic_forecasting.live import forecast_validator, report_validator
+    from traffic_forecasting.model import load
+    from traffic_simulation.__main__ import main as simulate
+
+    run = new_run(scenario_id="varied", duration_s=300, seed=42)
+    run_id = run["run_id"]
+    report = lambda: api.get(f"/v1/runs/{run_id}/forecasts").json()
+    api.post("/v1/runs", json=run)
+    api.post(f"/v1/runs/{run_id}/commands", json=command(run_id, "start"))
+    live = wait_for(lambda: (r := report()).get("issued_at_s") and r, timeout=60)
+    assert live["simulation_time_s"] < 300
+    wait_for(lambda: api.get(f"/v1/runs/{run_id}").json()["status"] == "completed", timeout=60)
+    api.app.state.runs._runs[run_id].join(30)
+
+    final, directory = report(), api.runs_dir / run_id
+    report_validator()(final)
+    assert final["traffic"] == "unseen" and final["issued_at_s"] == list(range(60, 301, 5))
+    rows = lambda name: [json.loads(line) for line in (directory / name).read_text(encoding="utf-8").splitlines()]
+
+    # The live forecasts are exactly those the model makes afterwards from the recorded files.
+    sent = rows("forecasts.jsonl")
+    check = forecast_validator()
+    for message in sent:
+        check(message)
+    recorded = read_run(directory, check_seeds=lambda seeds: None)
+    times, features = run_features(recorded)
+    model, lanes = load(), sorted(recorded.lane_facts)
+    later = {(time, lane, horizon): (p.expected[i, k], p.low[i, k], p.high[i, k])
+             for time, p in zip(times, map(model.predict, features)) for i, lane in enumerate(lanes)
+             for k, horizon in enumerate((15, 30, 45, 60))}
+    assert {(m["issued_at_simulation_time_s"], m["lane_id"], m["horizon_s"]):
+            (m["expected_vehicles"], m["low_vehicles"], m["high_vehicles"]) for m in sent} == later
+    assert len(sent) == 49 * 12 * 4
+
+    # The real arrivals are the counts in detectors.jsonl.
+    counted = {(r["lane_id"], r["simulation_time_s"]): r["vehicle_count"] for r in rows("detectors.jsonl") if r["position"] == "advance"}
+    seen = 0
+    for entry in final["horizons"]:
+        for lane in entry["lanes"]:
+            for issued, actual in zip(final["issued_at_s"], lane["actual"], strict=True):
+                ends = range(round(issued) + 5, round(issued) + entry["horizon_s"] + 1, 5)
+                expected = sum(counted[lane["lane_id"], end] for end in ends) if ends[-1] <= 300 else None
+                assert actual == expected
+                seen += actual or 0
+    assert seen > 1000
+
+    # Forecasting changes nothing: a command-line run, which makes no forecasts, is identical.
+    assert simulate(["--scenario", "varied", "--seed", "42", "--duration", "300", "--output", str(tmp_path / "plain"),
+                     "--kpi-window", "60"]) == 0
+    without_id = lambda row: {k: v for k, v in row.items() if k not in ("run_id", "observation_id")}
+    for name in ("observations.jsonl", "detectors.jsonl", "signals.jsonl", "kpis.json", "spillback.json", "summary.json"):
+        read = lambda path: [without_id(json.loads(text)) for text in
+                             ([path.read_text(encoding="utf-8")] if name.endswith(".json") else path.read_text(encoding="utf-8").splitlines())]
+        assert read(directory / name) == read(tmp_path / "plain" / name), name

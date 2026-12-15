@@ -12,7 +12,7 @@ npm.cmd run build:frontend    # production build in apps/frontend/dist
 ```
 
 ## Status: dashboard shell (step 10) and network view (step 11)
-Pages: Overview, Network, Runs, Analytics (plus a not-found page).
+Pages: Overview, Network, Runs, Analytics, Forecasts (plus a not-found page).
 
 The Network page draws the road network in SVG (`src/components/NetworkMap.tsx`) from layouts
 written by the simulation's generator (`src/data/networks/*.json`; see
@@ -34,6 +34,14 @@ Placeholder data: Everything shown is
   replace them without changing the components.
 - `signals`, `summary` and `queueHistory` are UI-only shapes; live runs fill the same view.
 - `src/contracts.ts` mirrors the schemas by hand; the schemas stay authoritative.
+
+## Forecasts (step 20)
+The **Forecasts** page (`src/pages/Forecasts.tsx`, decision 0018) draws predicted and real arrivals per
+approach from `GET /v1/runs/<run_id>/forecasts`, refreshed every 5 s while the run is live. Both lines are
+placed at the time the forecast was for. `?intersection=` and `?horizon=` are kept in the address. Without
+a run it shows `src/data/forecast-sample.json`, recorded from a real 1200 s `varied` run (seed 42).
+`src/data/forecasts.ts` prepares the data and is tested by `tests/frontend-forecasts.test.mjs`.
+`src/live/useRunReport.ts` fetches and refreshes the reports of this page and Analytics.
 
 ## Run controls (step 13)
 The **Runs** page reads `GET /v1/scenarios` for a **New run** form (scenario, controller, seed,

@@ -3,7 +3,7 @@
 Implemented: `GET /healthz` (HTTP 200, `{"status":"ok"}`; liveness, not database readiness),
 the three run endpoints below (`POST /v1/runs`, `GET /v1/runs/{run_id}`,
 `POST /v1/runs/{run_id}/commands`; step 9, decision 0006) and the live JSONL boundary.
-The forecasting and optimization transports are still proposed.
+The optimization transport is still proposed.
 
 | Producer → consumer | Transport | Contract / behavior |
 | --- | --- | --- |
@@ -14,7 +14,10 @@ The forecasting and optimization transports are still proposed.
 | Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
 | Simulation → Forecasting | `detectors.jsonl` in each run directory, one row per sensor and 5 s interval (written since step 17a; read by `traffic_forecasting`) | DetectorObservation 1.0.0 (decision 0014). Forecasting features use this, never TrafficObservation, which is exact simulator state |
 | Simulation → Forecasting | `signals.jsonl` in each run directory, one row per incoming lane at the same times as `detectors.jsonl` (implemented) | SignalObservation 1.0.0 (decision 0016). `metadata.json` adds the fixed road facts under `lanes`: intersection, length and feeding lanes |
-| Forecasting → Optimization / API | Proposed; live from step 20 | TrafficForecast 2.0.0 (decision 0017) |
+| Forecasting → Ingestion | `forecasts.jsonl` in the run directory of API runs, flushed per step, followed live into `traffic_forecasts` (implemented) | TrafficForecast 2.0.0 (decisions 0017 and 0018); one message per lane and horizon every 5 s from 60 s on |
+| Forecasting → Optimization | In memory (`LiveForecaster.latest`); used from step 23 | none, same process |
+| Forecasting → files | `forecast_report.json` in the run directory, written before `summary.json` (implemented) | ForecastReport 1.0.0, all horizons |
+| UI → API | GET /v1/runs/{run_id}/forecasts?horizon_s= (implemented) | ForecastReport 1.0.0 (decision 0018): from memory while the run is live in this process, else the run's `forecast_report.json`; without `horizon_s` all horizons; 404 unknown run, 422 unknown horizon, 409 with the reason if the run has no forecasts |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
 | UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
 | API → UI | WebSocket /v1/runs/{run_id}/live (implemented) | SimulationUpdate, server push only; ≤ 10 msg/s per client, latest wins; final update then close 1000; 4404 unknown run, 4409 not live in this process |
@@ -54,7 +57,7 @@ before it can complete.
 
 Live boundary (implemented): the simulation writes `metadata.json` atomically once SUMO
 starts, appends and flushes `observations.jsonl` every step, and writes `summary.json`
-atomically only after closing the observation file. `traffic-ingestion follow` relies on
+atomically only after closing the observation file and `forecasts.jsonl`. `traffic-ingestion follow` relies on
 this order to ingest during the run without blocking the simulation.
 
 Live updates (decision 0007): after every step the simulation builds a `SimulationUpdate` in
@@ -91,6 +94,11 @@ issued_at_simulation_time_s until horizon_s later: the expected number, and a ra
 the true number in range_percent of cases (low_vehicles <= expected_vehicles <= high_vehicles; all may
 be fractional). model_version identifies the producing model. Version 1.0.0 (a queue length) was never
 produced and is not accepted.
+ForecastReport compares those forecasts with reality. Every list in a lane has one value per entry of
+issued_at_s; actual is the number the `advance` sensor counted from that moment until horizon_s later,
+and null until then. scores cover all lanes and all forecasts with a known actual, next to two simple
+forecasts. traffic says whether the scores are a fair guide: unseen, training (the model was trained on this
+scenario and seed) or other (a scenario it was not trained on).
 SignalDecision specifies a network-defined phase_id, start simulation time, and positive
 duration_s. Simulation validates phase existence, clearance/min/max timing, and staleness.
 No raw SUMO phase state string is accepted as a safety shortcut.

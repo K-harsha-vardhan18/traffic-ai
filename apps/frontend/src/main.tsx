@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { Overview } from './pages/Overview';
 import { Network } from './pages/Network';
 import { Analytics } from './pages/Analytics';
+import { Forecasts } from './pages/Forecasts';
 import { NotFound } from './pages/other';
 import { Runs } from './pages/Runs';
 import './index.css';
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
       { path: 'network', element: <Network /> },
       { path: 'runs', element: <Runs /> },
       { path: 'analytics', element: <Analytics /> },
+      { path: 'forecasts', element: <Forecasts /> },
       { path: '*', element: <NotFound /> },
     ],
   },

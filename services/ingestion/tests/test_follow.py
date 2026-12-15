@@ -9,9 +9,24 @@ from uuid import uuid4
 
 import pytest
 
-from traffic_ingestion.errors import IngestionError, JsonlError
+from traffic_ingestion.errors import (
+    BatchValidationError,
+    ContractValidationError,
+    DomainValidationError,
+    ForecastConflictError,
+    IngestionError,
+    JsonlError,
+    UnknownRunError,
+)
 from traffic_ingestion.follow import JsonlTail, follow_run
-from traffic_ingestion.repository import get_run, get_run_metadata, query_observations, update_run_status
+from traffic_ingestion.repository import (
+    get_run,
+    get_run_metadata,
+    ingest_forecasts,
+    query_forecasts,
+    query_observations,
+    update_run_status,
+)
 
 RUN = "00000000-0000-4000-8000-0000000000aa"
 
@@ -209,3 +224,58 @@ def test_invalid_observation_rolls_back_batch(db, tmp_path, make_observation):
         follow_run(db, run_dir, poll_interval_s=0.01)
     assert query_observations(db, RUN) == []
     assert get_run(db, RUN)["status"] == "running"
+
+
+# ---------------------------------------------------------------- forecasts (decision 0018)
+
+def forecast(run_id=RUN, issued=60.0, horizon=60.0, **overrides):
+    fixture = json.loads((Path(__file__).resolve().parents[3] / "packages/contracts/fixtures/TrafficForecast.json")
+                         .read_text(encoding="utf-8"))
+    return fixture | {"run_id": run_id, "forecast_id": str(uuid4()), "issued_at_simulation_time_s": issued,
+                      "horizon_s": horizon} | overrides
+
+
+def write_run(run_dir: Path, make_observation, forecasts: str):
+    run_dir.mkdir()
+    write_json(run_dir / "metadata.json", metadata())
+    (run_dir / "observations.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows_for(make_observation, 1)), encoding="utf-8")
+    (run_dir / "forecasts.jsonl").write_text(forecasts, encoding="utf-8")
+    write_json(run_dir / "summary.json", {"run_id": RUN, "status": "completed", "error": None})
+
+
+def test_forecasts_are_stored_once(db, tmp_path, make_observation):
+    rows = [forecast(issued=float(t), horizon=float(h)) for t in (60, 65, 70) for h in (15, 60)]
+    write_run(tmp_path / "run", make_observation, "".join(json.dumps(row) + "\n" for row in rows))
+    assert follow_run(db, tmp_path / "run", batch_size=4).forecasts == 6
+    assert query_forecasts(db, RUN) == rows
+    assert query_forecasts(db, RUN, horizon_s=60) == rows[1::2]
+    assert query_forecasts(db, RUN, lane_id="another") == []
+    again = follow_run(db, tmp_path / "run")
+    assert (again.forecasts, again.status) == (0, "completed")
+    assert len(query_forecasts(db, RUN)) == 6
+
+
+def test_wrong_forecasts_are_refused(db, tmp_path, make_observation):
+    row = forecast()
+    write_run(tmp_path / "run", make_observation, json.dumps(row) + "\n")
+    follow_run(db, tmp_path / "run")
+    for bad, error in ((row | {"high_vehicles": 9}, ForecastConflictError),                         # same id, other numbers
+                       (row | {"forecast_id": str(uuid4())}, ForecastConflictError),                # same moment, other id
+                       (forecast(issued=65.0, low_vehicles=5), DomainValidationError),              # low above expected
+                       (forecast(issued=65.0, schema_version="1.0.0"), ContractValidationError),
+                       (forecast(issued=65.0, run_id=str(uuid4())), BatchValidationError)):
+        with pytest.raises(error):
+            ingest_forecasts(db, [forecast(issued=70.0), bad], RUN)
+        db.rollback()
+    missing = str(uuid4())
+    with pytest.raises(UnknownRunError):
+        ingest_forecasts(db, [forecast(run_id=missing)], missing)
+    db.rollback()
+    assert query_forecasts(db, RUN) == [row]
+
+
+def test_an_incomplete_last_forecast_is_an_error(db, tmp_path, make_observation):
+    write_run(tmp_path / "run", make_observation, json.dumps(forecast()) + "\n" + '{"schema')
+    with pytest.raises(JsonlError, match="forecasts.jsonl: last line is incomplete"):
+        follow_run(db, tmp_path / "run")

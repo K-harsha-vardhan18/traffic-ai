@@ -15,6 +15,8 @@ import math
 from types import MappingProxyType
 from typing import Any, Callable, Iterable, Mapping
 
+from .observations import contract_validator
+
 SCHEMA_VERSION = "1.0.0"            # DetectorObservation and SignalObservation contracts
 STOP, ADVANCE = "stop", "advance"
 STOP_DISTANCE_M = 5.0               # before the stop line: also covers a car that stops short of it
@@ -177,6 +179,7 @@ class SensorSystem:
         self.time_s: float | None = None
         self.reports: Mapping[str, LaneSensors] = MappingProxyType({})
         self.queues: Mapping[str, QueueEstimate] = MappingProxyType({})
+        self.signals: Mapping[str, LaneSignal] = MappingProxyType({})
 
     def _reset(self) -> None:
         self._steps = 0
@@ -218,6 +221,7 @@ class SensorSystem:
         lanes = {lane: LaneSensors(reports[f"{lane}:{STOP}"], reports[f"{lane}:{ADVANCE}"]) for lane in self._estimators}
         self.time_s = time_s
         self.reports = MappingProxyType(lanes)
+        self.signals = MappingProxyType(signals)
         self.queues = MappingProxyType({lane: estimator.update(time_s, self.interval_s, lanes[lane], lane in green)
                                         for lane, estimator in self._estimators.items()})
         for d in self.detectors:
@@ -252,21 +256,11 @@ def check_signal_observation(row: Mapping[str, Any]) -> None:
         raise ValueError(f"{row['lane_id']}: time_in_signal_s cannot exceed simulation_time_s")
 
 
-def _validator(name: str, check: Callable[[Mapping[str, Any]], None]) -> Callable[[Mapping[str, Any]], None]:
-    from .observations import repository_root, validator
-    schema = validator(repository_root() / f"packages/contracts/schemas/{name}.schema.json")
-
-    def validate(row):
-        schema(row)
-        check(row)
-    return validate
-
-
 def detector_validator() -> Callable[[Mapping[str, Any]], None]:
     """Checks a DetectorObservation against the shared schema and the domain rules; raises on failure."""
-    return _validator("DetectorObservation", check_detector_observation)
+    return contract_validator("DetectorObservation", check_detector_observation)
 
 
 def signal_validator() -> Callable[[Mapping[str, Any]], None]:
     """Checks a SignalObservation against the shared schema and the domain rules; raises on failure."""
-    return _validator("SignalObservation", check_signal_observation)
+    return contract_validator("SignalObservation", check_signal_observation)

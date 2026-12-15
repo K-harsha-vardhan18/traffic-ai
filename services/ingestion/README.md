@@ -113,8 +113,10 @@ What it does:
 2. Tails `observations.jsonl`, taking only complete lines. Each batch (`--batch-size`, default
    1000) is validated and committed on its own, so rows are queryable during the run
    (for example with `recent --seconds 60`).
-3. When `summary.json` appears (the simulation writes it only after closing the observation
-   file), it reads the remaining lines, sets the run's final status
+   The `TrafficForecast` lines of `forecasts.jsonl`, if the run has that file, are stored the same way in
+   `traffic_forecasts` (decision 0018).
+3. When `summary.json` appears (the simulation writes it only after closing these
+   files), it reads the remaining lines, sets the run's final status
    (`completed`/`failed`/`cancelled`), and stores metadata + summary in the sidecar table.
 
 If nothing new arrives for `--idle-timeout` seconds (default 120), for example because the

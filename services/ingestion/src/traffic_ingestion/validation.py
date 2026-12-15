@@ -8,7 +8,7 @@ import math
 from typing import Any
 from uuid import UUID
 
-from .contracts import OBSERVATION_SCHEMA, RUN_SCHEMA, RUN_SCHEMA_VERSION, validate_contract
+from .contracts import FORECAST_SCHEMA, OBSERVATION_SCHEMA, RUN_SCHEMA, RUN_SCHEMA_VERSION, validate_contract
 from .errors import (
     BatchValidationError,
     ContractValidationError,
@@ -26,6 +26,29 @@ OBSERVATION_FIELDS = (
     "vehicle_count",
     "queue_length_vehicles",
     "mean_speed_mps",
+)
+
+FORECAST_FIELDS = (
+    "schema_version",
+    "run_id",
+    "forecast_id",
+    "intersection_id",
+    "lane_id",
+    "issued_at_simulation_time_s",
+    "horizon_s",
+    "expected_vehicles",
+    "low_vehicles",
+    "high_vehicles",
+    "range_percent",
+    "model_version",
+)
+FORECAST_NUMBERS = (
+    "issued_at_simulation_time_s",
+    "horizon_s",
+    "expected_vehicles",
+    "low_vehicles",
+    "high_vehicles",
+    "range_percent",
 )
 
 RUN_FIELDS = (
@@ -136,6 +159,27 @@ def validate_observation(
         )
 
     return {field: data[field] for field in OBSERVATION_FIELDS}
+
+
+def validate_forecast(
+    payload: Mapping[str, Any],
+    explicit_schema_dir: str | None = None,
+) -> dict[str, Any]:
+    """Validate and normalize one TrafficForecast 2.0.0 payload (decision 0017)."""
+    if not isinstance(payload, Mapping):
+        raise ContractValidationError("TrafficForecast payload must be an object")
+    data = dict(payload)
+    validate_contract(FORECAST_SCHEMA, data, explicit_schema_dir)
+    for field in ("run_id", "forecast_id"):
+        data[field] = _canonical_uuid(data[field], field)
+    for field in FORECAST_NUMBERS:
+        data[field] = _finite_number(data[field], field)
+    if not data["low_vehicles"] <= data["expected_vehicles"] <= data["high_vehicles"]:
+        raise DomainValidationError(
+            "low_vehicles <= expected_vehicles <= high_vehicles must hold "
+            f"({data['low_vehicles']}, {data['expected_vehicles']}, {data['high_vehicles']})"
+        )
+    return {field: data[field] for field in FORECAST_FIELDS}
 
 
 def validate_run(
