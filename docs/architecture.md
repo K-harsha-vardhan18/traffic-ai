@@ -21,7 +21,8 @@ is three intersections; no network/scenario is delivered in this initialization.
 
 Ingestion will validate schema/version and deduplicate observations before persistence.
 Forecasting predicts the arrivals per lane within stated horizons, in memory during a run (decision 0018).
-Optimization will propose phase durations; Simulation must reject invalid, stale, or unsafe
+Optimization has a queueing model that predicts the cars on each road under a signal plan, from sensor
+estimates and forecasts only (decision 0019). It will propose phase durations; Simulation must reject invalid, stale, or unsafe
 transitions using the network's phase definitions and clearance rules. JSON Schema alone
 cannot prove signal safety. No decision is applied to real roads.
 

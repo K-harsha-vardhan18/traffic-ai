@@ -8,7 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from traffic_simulation.backend import TraCIBackend, binary
-from traffic_simulation.network import LAYOUT_FORMAT, NetworkSpec, junction_ids, layout, route_choices, write_plain_xml
+from traffic_simulation.network import LAYOUT_FORMAT, NetworkSpec, junction_ids, layout, route_choices, turn_shares, write_plain_xml
 from traffic_simulation.observations import validator
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import load_scenario
@@ -75,6 +75,18 @@ class GeneratorTests(unittest.TestCase):
                         self.assertNotEqual(edges[a]["from"], edges[b]["to"], "no U-turns")
                 entries = {route[0] for route in routes}
                 self.assertEqual(len(entries), 2 * rows + 2 * columns)
+
+    def test_turn_shares(self):
+        shares = turn_shares(NetworkSpec())
+        self.assertEqual(shares["W_J1"], {"J1_J2": 1})
+        self.assertEqual(shares["J1_J2"], {"J2_J3": 1})
+        self.assertEqual({road: round(share, 6) for road, share in shares["N2_J2"].items()},
+                         {"J2_S2": .333333, "J2_J3": .333333, "J2_J1": .333333})
+        # A road between junctions that carries both through and turning cars, in a grid.
+        for spec in (NetworkSpec(), NetworkSpec(rows=3, columns=4), NetworkSpec(rows=1, columns=1)):
+            for road, onward in turn_shares(spec).items():
+                self.assertAlmostEqual(sum(onward.values()), 1, msg=road)
+                self.assertTrue(all(following.startswith(road.split("_")[1] + "_") for following in onward))
 
     def test_parameters_reach_the_xml(self):
         spec = NetworkSpec(id="t", rows=2, columns=2, spacing_m=150, arm_length_m=100,

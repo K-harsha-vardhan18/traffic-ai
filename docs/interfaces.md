@@ -14,6 +14,7 @@ The optimization transport is still proposed.
 | Simulation → Ingestion | UTF-8 JSONL, one observation per line, flushed per step; followed live | TrafficObservation |
 | Simulation → Forecasting | `detectors.jsonl` in each run directory, one row per sensor and 5 s interval (written since step 17a; read by `traffic_forecasting`) | DetectorObservation 1.0.0 (decision 0014). Forecasting features use this, never TrafficObservation, which is exact simulator state |
 | Simulation → Forecasting | `signals.jsonl` in each run directory, one row per incoming lane at the same times as `detectors.jsonl` (implemented) | SignalObservation 1.0.0 (decision 0016). `metadata.json` adds the fixed road facts under `lanes`: intersection, length and feeding lanes |
+| Simulation → Optimization | `signals` in `metadata.json`: phases, and lane, exit lane, movement and share of every character of a signal state (implemented, decision 0019) | none, run artifact |
 | Forecasting → Ingestion | `forecasts.jsonl` in the run directory of API runs, flushed per step, followed live into `traffic_forecasts` (implemented) | TrafficForecast 2.0.0 (decisions 0017 and 0018); one message per lane and horizon every 5 s from 60 s on |
 | Forecasting → Optimization | In memory (`LiveForecaster.latest`); used from step 23 | none, same process |
 | Forecasting → files | `forecast_report.json` in the run directory, written before `summary.json` (implemented) | ForecastReport 1.0.0, all horizons |

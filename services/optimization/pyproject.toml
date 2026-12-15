@@ -6,7 +6,15 @@ build-backend = "setuptools.build_meta"
 name = "traffic-optimization"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = []
+# traffic-simulation is the local package in services/; install both in the same pip command.
+dependencies = ["traffic-simulation"]
+
+[project.optional-dependencies]
+# Only for traffic_optimization.check, which scores the queueing model with real forecasts.
+check = ["traffic-forecasting[model]", "numpy>=2,<3"]
+
+[tool.setuptools.package-data]
+traffic_optimization = ["parameters.json"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

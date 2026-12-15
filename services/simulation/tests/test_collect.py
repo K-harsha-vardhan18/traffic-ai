@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from traffic_simulation.backend import TraCIBackend, binary, lane_facts
+from traffic_simulation.backend import TraCIBackend, binary, lane_facts, signal_facts
 from traffic_simulation.collect import CONTROLLERS as COLLECTED, RandomGreenController, collect, collect_run, main
 from traffic_simulation.controllers import CONTROLLERS, ControllerConfig, SignalState, Snapshot, validate_commands
 from traffic_simulation.runner import Runner
@@ -71,6 +71,28 @@ class RoadFacts(unittest.TestCase):
                 {"lane_id": "N_J1_0", "movement": "left"}, {"lane_id": "W_J1_0", "movement": "straight"}]},
             "N_J1_0": {"intersection_id": "J1", "length_m": 80.0, "fed_by": []},
             "W_J1_0": {"intersection_id": "J1", "length_m": 90.5, "fed_by": []}})
+
+
+class SignalFacts(unittest.TestCase):
+    NETWORK = """<net>
+        <tlLogic id="J1"><phase duration="30" state="Ggr"/><phase duration="3" state="yyr"/><phase duration="9" state="rrG"/></tlLogic>
+        <connection from="W" to="E" fromLane="0" toLane="0" dir="s" tl="J1" linkIndex="0"/>
+        <connection from="W" to="N" fromLane="0" toLane="1" dir="l" tl="J1" linkIndex="1"/>
+        <connection from="S" to="N" fromLane="0" toLane="0" dir="s" tl="J1" linkIndex="2"/>
+        <connection from="S" to="E" fromLane="0" toLane="0" dir="r"/></net>"""
+
+    def test_phases_and_movements(self):
+        # Half of W's cars go elsewhere, over another lane; on this lane the rest is 4 to 1.
+        facts = signal_facts(ET.fromstring(self.NETWORK), {"W": {"E": .4, "N": .1, "X": .5}})
+        self.assertEqual(facts, {"J1": {
+            "phases": [{"state": "Ggr", "duration_s": 30}, {"state": "yyr", "duration_s": 3}, {"state": "rrG", "duration_s": 9}],
+            "movements": [{"lane_id": "W_0", "exit_lane_id": "E_0", "movement": "straight", "share": .8},
+                          {"lane_id": "W_0", "exit_lane_id": "N_1", "movement": "left", "share": .2},
+                          {"lane_id": "S_0", "exit_lane_id": "N_0", "movement": "straight", "share": 0.0}]}})
+
+    def test_a_character_without_a_movement_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "J1"):
+            signal_facts(ET.fromstring(self.NETWORK.replace('linkIndex="1"', 'linkIndex="3"')), {})
 
 
 class RandomGreens(unittest.TestCase):
@@ -188,6 +210,11 @@ class SumoCheck(unittest.TestCase):
                 controller = run.name.split("-")[1]
                 self.assertEqual((metadata["config"]["controller"]["type"], summary["controller"]), (controller, controller))
                 self.assertEqual((metadata["config"]["seed"], summary["status"]), (1001, "completed"))
+                signals = metadata["signals"]
+                self.assertEqual(sorted(signals), ["J1", "J2", "J3"])
+                self.assertTrue(all(len(p["state"]) == len(s["movements"]) for s in signals.values() for p in s["phases"]))
+                self.assertEqual({m["exit_lane_id"]: round(m["share"], 6) for m in signals["J1"]["movements"] if m["lane_id"] == "N1_J1_0"},
+                                 {"J1_W_0": .333333, "J1_S1_0": .333333, "J1_J2_0": .333333})
                 facts = metadata["lanes"]
                 self.assertEqual(len(facts), 12)
                 self.assertEqual({f["lane_id"]: f["movement"] for f in facts["J1_J2_0"]["fed_by"]},
@@ -195,6 +222,19 @@ class SumoCheck(unittest.TestCase):
                 self.assertEqual(sum(not f["fed_by"] for f in facts.values()), 8)
             with self.assertRaises(FileExistsError):
                 collect(output, [1001], duration=60)
+
+    def test_exact_runs_also_keep_the_true_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plain, exact = Path(directory) / "plain", Path(directory) / "exact"
+            config = load_scenario("medium", seed=1001, duration=60)
+            collect_run(config, "fixed_time", plain)
+            collect_run(config, "fixed_time", exact, exact=True)
+            self.assertEqual({p.name for p in exact.iterdir()} - {p.name for p in plain.iterdir()}, {"updates.jsonl"})
+            for name in ("metadata.json", "detectors.jsonl", "signals.jsonl", "summary.json"):      # the run is the same
+                self.assertEqual((plain / name).read_bytes(), (exact / name).read_bytes(), name)
+            updates = [json.loads(line) for line in (exact / "updates.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([u["simulation_time_s"] for u in updates], list(range(1, 61)))
+        self.assertGreater(max(lane["queue_length_vehicles"] for lane in updates[-1]["lanes"]), 0)
 
     def test_cli_writes_signals_jsonl(self):
         from traffic_simulation.__main__ import main as simulate

@@ -1,10 +1,10 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-8, see CLAUDE.md Status): code-generated
-SUMO grid networks, YAML scenarios, a Controller interface with a fixed-time controller, measurement
-extraction, validated PostgreSQL ingestion (including live, during a run), historical queries, and
-a Docker Compose stack. No ML model, optimizer, dashboard data or HTTP simulation control exists yet.
+XGBoost and optimization. Implemented so far (plan steps 1-21, see CLAUDE.md Status): code-generated
+SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
+a live dashboard, arrival forecasts with XGBoost, and a queueing model checked against SUMO. Only the
+fixed-time controller exists so far; the controllers that react and predict come next.
 Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
 
 ## Quick start with Docker (recommended)
@@ -76,7 +76,7 @@ versions used in containers and CI. CLAUDE.md lists the full set of commands.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e "services/forecasting[model]" -e apps/api -e ".[dev]"
+.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e "services/forecasting[model]" -e "services/optimization[check]" -e apps/api -e ".[dev]"
 # Run endpoints need PostgreSQL (DATABASE_URL, migrated) and SUMO; /healthz works without them.
 .venv/Scripts/python -m uvicorn traffic_api.main:app --host 127.0.0.1 --port 8000
 ```
@@ -94,9 +94,8 @@ the frontend prints its own local URL (http://127.0.0.1:5173) and shows the dash
 with synthetic placeholder data (apps/frontend/README.md).
 
 Install only the service you work on, e.g. `.venv/Scripts/python -m pip install -e services/simulation`
-(`services/forecasting` also needs `services/simulation` in the same command; `apps/api` needs
-simulation, ingestion and forecasting).
-Optimization currently has no third-party runtime dependencies. TraCI is a client dependency;
+(`services/forecasting` and `services/optimization` also need `services/simulation` in the same
+command; `apps/api` needs simulation, ingestion and forecasting). TraCI is a client dependency;
 installing it does not install the SUMO executable. Match client/server versions later.
 
 ```powershell

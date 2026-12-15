@@ -7,7 +7,7 @@ import socket
 import subprocess
 import xml.etree.ElementTree as ET
 
-from .network import junction_ids, write_plain_xml
+from .network import junction_ids, turn_shares, write_plain_xml
 from .rundir import write_json_atomic
 from .scenario import demand_document, write_routes
 from .sensors import place_detectors
@@ -28,6 +28,34 @@ def lane_facts(network, incoming):
     return {lane.attrib["id"]: {"intersection_id": edge.attrib["to"], "length_m": float(lane.attrib["length"]),
                                 "fed_by": sorted(fed_by[lane.attrib["id"]], key=lambda feeder: feeder["lane_id"])}
             for lane, edge in sorted(incoming, key=lambda pair: pair[0].attrib["id"])}
+
+
+def signal_facts(network, shares):
+    """Per intersection: the phases of its signal program, and for every character of a phase's
+    state the movement it controls (decision 0019). ``shares``: see ``network.turn_shares``."""
+    facts = {}
+    for program in network.findall("tlLogic"):
+        junction, movements = program.get("id"), {}
+        for connection in network.findall("connection"):
+            if connection.get("tl") == junction:
+                movements[int(connection.get("linkIndex"))] = {
+                    "lane_id": f"{connection.get('from')}_{connection.get('fromLane')}",
+                    "exit_lane_id": f"{connection.get('to')}_{connection.get('toLane')}",
+                    "movement": MOVEMENTS[connection.get("dir")],
+                    "share": shares.get(connection.get("from"), {}).get(connection.get("to"), 0.0)}
+        if sorted(movements) != list(range(len(movements))):
+            raise ValueError(f"{junction}: some characters of the signal state control no movement")
+        # Shares are per road; a lane only has some of its road's movements.
+        totals = {}
+        for movement in movements.values():
+            totals[movement["lane_id"]] = totals.get(movement["lane_id"], 0.0) + movement["share"]
+        for movement in movements.values():
+            total = totals[movement["lane_id"]]
+            movement["share"] = movement["share"] / total if total else 0.0
+        facts[junction] = {
+            "phases": [{"state": p.get("state"), "duration_s": float(p.get("duration"))} for p in program.findall("phase")],
+            "movements": [movements[index] for index in range(len(movements))]}
+    return facts
 
 
 def binary(name):
@@ -55,6 +83,7 @@ class TraCIBackend:
         self.signal_lanes = {}      # junction -> incoming lane of each character of its signal state
         self.lane_upstream = {}
         self.lane_facts = {}        # incoming lane -> fixed road facts (metadata.json, decision 0016)
+        self.signal_facts = {}      # intersection -> phases and movements (metadata.json, decision 0019)
         self.lane_lengths = {}
         self.jam_spacing_m = None
         # Optional SUMO laneData output (lanedata.xml): SUMO's own per-lane counts, used to
@@ -96,6 +125,7 @@ class TraCIBackend:
         # Where each incoming lane's road starts: a signal or a network entry (spillback, decision 0013).
         self.lane_upstream = {lane.attrib["id"]: edge.attrib["from"] for lane, edge in incoming}
         self.lane_facts = lane_facts(tree, incoming)
+        self.signal_facts = signal_facts(tree, turn_shares(spec))
         phases = {tls.attrib["id"]: [p.attrib for p in tls.findall("phase")]
                   for tls in tree.findall("tlLogic")}
         expected_lanes = 4 * spec.lanes_per_direction * spec.junction_count
@@ -156,7 +186,9 @@ class TraCIBackend:
             self.metadata = {"sumo_version": self.connection.getVersion(), "command": command,
                              "netconvert_version": subprocess.check_output([binary("netconvert"), "--version"], text=True),
                              # Fixed road facts, for forecasting (decision 0016).
-                             "lanes": self.lane_facts}
+                             "lanes": self.lane_facts,
+                             # Phases and movements, for the queueing model (decision 0019).
+                             "signals": self.signal_facts}
         except BaseException:
             self.close()
             raise
