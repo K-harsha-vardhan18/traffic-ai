@@ -1,10 +1,11 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-21, see CLAUDE.md Status): code-generated
+XGBoost and optimization. Implemented so far (plan steps 1-22, see CLAUDE.md Status): code-generated
 SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
-a live dashboard, arrival forecasts with XGBoost, and a queueing model checked against SUMO. Only the
-fixed-time controller exists so far; the controllers that react and predict come next.
+a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, and five
+controllers to compare with (fixed, Webster, reactive, Max-Pressure, SUMO's actuated). The predictive
+controller comes next.
 Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
 
 ## Quick start with Docker (recommended)

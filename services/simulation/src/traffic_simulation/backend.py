@@ -7,6 +7,7 @@ import socket
 import subprocess
 import xml.etree.ElementTree as ET
 
+from .baselines import settings_of, signal_program
 from .network import junction_ids, turn_shares, write_plain_xml
 from .rundir import write_json_atomic
 from .scenario import demand_document, write_routes
@@ -71,7 +72,8 @@ def binary(name):
 
 
 class TraCIBackend:
-    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False, fcd_output=False, detector_output=False):
+    def __init__(self, directory, lane_data_period_s=None, tripinfo_output=False, fcd_output=False, detector_output=False,
+                 unfinished_trips=False):
         self.directory = Path(directory)
         # Optional SUMO fcd.xml (every vehicle's lane, position and speed per step), written by
         # SUMO itself: an independent check of the queue extent (decision 0013).
@@ -91,6 +93,8 @@ class TraCIBackend:
         self.lane_data_period_s = lane_data_period_s
         # Optional SUMO tripinfo.xml (per-vehicle waiting time), also for checking KPIs.
         self.tripinfo_output = tripinfo_output
+        # Also the vehicles that are still driving, or still waiting to enter, at the end (decision 0020).
+        self.unfinished_trips = unfinished_trips
         self._lane_length = {}
         self._stop_line_odometer = {}
         self._route = {}            # routes do not change (no rerouting), so fetch once
@@ -115,10 +119,19 @@ class TraCIBackend:
                    "--edge-files", str(edges), "--no-turnarounds", "true",
                    "--tls.default-type", "static", "--tls.green.time", "30",
                    "--tls.yellow.time", "3", "--tls.allred.time", "2", "--output-file", str(network)]
+        actuated = signal_program(config.controller)
+        if actuated:
+            command[command.index("static")] = "actuated"
+            command += ["--tls.min-dur", str(actuated["shortest_green_s"]), "--tls.max-dur", str(actuated["longest_green_s"])]
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
         (self.directory / "netconvert.log").write_text(result.stdout + result.stderr, encoding="utf-8")
         result.check_returncode()
         tree = ET.parse(network)
+        if actuated:
+            # netconvert has no option for the gap, so it goes into the signal programs afterwards.
+            for program in tree.findall("tlLogic"):
+                program.insert(0, ET.Element("param", key="max-gap", value=f"{actuated['longest_gap_s']:g}"))
+            tree.write(network, encoding="utf-8", xml_declaration=True)
         incoming = [(lane, edge) for edge in tree.findall("edge") if edge.get("to") in set(self.junctions)
                     for lane in edge.findall("lane")]
         self.lanes = {lane.attrib["id"]: edge.attrib["to"] for lane, edge in incoming}
@@ -168,6 +181,8 @@ class TraCIBackend:
             command += ["--start", "true"]
         if self.tripinfo_output:
             command += ["--tripinfo-output", str(self.directory / "tripinfo.xml")]
+            if self.unfinished_trips:
+                command += ["--tripinfo-output.write-unfinished", "true", "--tripinfo-output.write-undeparted", "true"]
         if self.fcd_output:
             # Full precision: FCD's default 2 decimals would round speeds across the 0.1 m/s halt threshold.
             command += ["--fcd-output", str(self.directory / "fcd.xml"), "--precision", "6"]
@@ -188,7 +203,9 @@ class TraCIBackend:
                              # Fixed road facts, for forecasting (decision 0016).
                              "lanes": self.lane_facts,
                              # Phases and movements, for the queueing model (decision 0019).
-                             "signals": self.signal_facts}
+                             "signals": self.signal_facts,
+                             # What the controller ran with, also when these are the tuned values (decision 0020).
+                             "controller_settings": settings_of(config.controller)}
         except BaseException:
             self.close()
             raise

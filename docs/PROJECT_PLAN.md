@@ -24,7 +24,7 @@ These changes address known limitations. They are **not** approved work. Each on
 | 5 | Forecast uncertainty | before 19, used in 23 | **implement** (2026-12-14): the model gives a low and a high value (step 19, decision 0017); step 23 compares the optimizer with and without them |
 | 6 | Fairness limit on waiting | before 23 | undecided |
 | 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
-| 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | undecided |
+| 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | **implement** (2026-12-15); done with step 22 (decision 0020) |
 | 9 | Turn lanes and turn phases | before 21, built by 26 | **implement** (2026-12-15): the queueing model handles any number of lanes and green phases (step 21); the generator option is built in step 26 |
 | 10 | Driver and vehicle variety | before 18 | **implement** (2026-12-14); done (decision 0015) |
 | 11 | Second driving model (Krauss vs IDM) | before 28 | undecided |

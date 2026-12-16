@@ -98,6 +98,19 @@ class DemandProfile:
         return sum(self.base_vph_per_entry) / 2
 
 
+    def average_vph(self, duration_s: float, entries: int) -> float:
+        """Vehicles per hour and entry, averaged over time and over all seeds (decision 0020)."""
+        mean = lambda pair: sum(pair) / 2
+        # The peak may be longer than a short run, so average its height over the run and its possible centres.
+        low, high = self.peak.centre_fraction
+        heights = [(1 + math.cos(math.pi * offset)) / 2 if abs(offset) < 1 else 0.0
+                   for c in range(21) for t in range(200)
+                   for offset in [((t + 0.5) / 200 - (low + (high - low) * c / 20)) * duration_s / (mean(self.peak.width_s) / 2)]]
+        peak = 1 + (mean(self.peak.factor) - 1) * sum(heights) / len(heights)
+        surges = 1 + mean(self.surges.count) / entries * (mean(self.surges.factor) - 1) * min(1.0, mean(self.surges.duration_s) / duration_s)
+        return self.mean_base_vph * peak * surges
+
+
 _SECTIONS = {"peak": PeakRanges, "surges": SurgeRanges, "incidents": IncidentRanges}
 
 

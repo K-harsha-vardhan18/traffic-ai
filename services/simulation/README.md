@@ -151,10 +151,34 @@ non-green phases, non-finite or negative values, and greens outside
 Applied commands are recorded per step in diagnostics.jsonl (`controller_commands`) and
 counted in summary.json (`controller_commands_applied`).
 
-Registered controllers: `fixed_time` (runs netconvert's static programs unchanged; issues
-no commands). Reactive, Max-Pressure, actuated, Webster and predictive controllers are
-later plan steps and plug into the same interface. Choosing the next phase (rather than
+Registered controllers (decision 0020):
+
+| `controller_type` | Rule |
+| --- | --- |
+| `fixed_time` | 30 s for each direction: netconvert's static programs, unchanged |
+| `webster` | Fixed green times per junction from Webster's formula and the scenario's average traffic |
+| `reactive` | Keeps a green until its queue is gone and hardly any car comes, then switches if somebody waits |
+| `max_pressure` | Switches when another direction has clearly more cars waiting and more room ahead |
+| `actuated` | SUMO's built-in control, with its own sensors; decides every second instead of every 5 s |
+
+Their settings were tuned on the tuning seeds and are in `baselines.json`; `metadata.json` says under
+`controller_settings` what a run used. The predictive controller follows in plan steps 23-25. Choosing the next phase (rather than
 only the green length) is not supported yet; it needs explicit transition validation.
+
+## Compare controllers
+
+```powershell
+# Every controller on exactly the same cars, ten tuning seeds (about 6 min with 8 processes):
+.venv\Scripts\python.exe -m traffic_simulation.compare --output artifacts/comparison --workers 8
+# Choose the settings again (280 one-hour runs, about 30 min), writes a new baselines.json:
+.venv\Scripts\python.exe -m traffic_simulation.tune --output artifacts/tuning --workers 8
+```
+
+`compare` also takes `--scenario`, `--controllers`, `--seeds` and `--duration`. It prints the average delay
+per car, the difference to `fixed_time` with a 95% interval, the longest wait, spillbacks, collisions and
+teleports, and writes `comparison.json`. Delay is time lost compared with driving freely, plus the time
+spent waiting to enter; cars still on their way at the end count too. Test seeds are refused: the final
+comparison is plan step 28.
 
 ## Network and reproducibility
 

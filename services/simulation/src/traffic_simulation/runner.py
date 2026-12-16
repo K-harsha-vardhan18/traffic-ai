@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from .controllers import NetworkInfo, SignalState, Snapshot, create_controller, validate_commands
 from .observations import observation
+from .scenario import average_lane_vph
 from .sensors import SensorSystem
 
 
@@ -41,7 +42,8 @@ class Runner:
             self.sensors = SensorSystem(self.run_id, self.backend.detectors, self.backend.signal_lanes,
                                         self.config.step_length, self.emit_detector, self.emit_signal)
             self.controller.reset(NetworkInfo(dict(self.backend.lanes), dict(getattr(self.backend, "phases", {})),
-                                              dict(self.backend.lane_lengths), tuple(self.backend.detectors)))
+                                              dict(self.backend.lane_lengths), tuple(self.backend.detectors),
+                                              getattr(self.backend, "signal_facts", {}), average_lane_vph(self.config)))
             self.state = "running"
         except BaseException as exc:
             self._fail(exc)
