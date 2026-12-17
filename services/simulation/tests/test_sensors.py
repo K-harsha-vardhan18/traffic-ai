@@ -241,10 +241,12 @@ class InformationBarrier(unittest.TestCase):
         from traffic_simulation.controllers import NetworkInfo, Snapshot
         # Adding a field here is a decision about what controllers may know (decision 0014).
         self.assertEqual({f.name for f in fields(Snapshot)},
-                         {"time_s", "signals", "lane_intersections", "sensor_time_s", "sensors", "queues"})
+                         {"time_s", "signals", "lane_intersections", "sensor_time_s", "sensors", "queues",
+                          "lane_signals"})                  # what signals.jsonl records, decision 0021
         self.assertEqual({f.name for f in fields(NetworkInfo)},
                          {"lane_intersections", "phases", "lane_lengths_m", "detectors",
-                          "signals", "average_vph"})        # fixed facts, decision 0020
+                          "signals", "average_vph",         # fixed facts, decision 0020
+                          "lanes", "spec"})                 # fixed facts, decision 0021
 
 
 class ScrambledBackend(TraCIBackend):

@@ -131,7 +131,7 @@ checking the queueing model against SUMO (`services/optimization/README.md`, dec
 All signal controllers implement `traffic_simulation.controllers.Controller`, so they run
 on identical scenarios. Every `interval_s` the runner passes a read-only `Snapshot`
 (simulation time, per-intersection phase index, signal state, time in phase from SUMO's
-`getSpentDuration`, remaining time, sensor reports and queue estimates). The controller returns a
+`getSpentDuration`, remaining time, sensor reports, queue estimates and the signal of every lane). The controller returns a
 list of `GreenDurationCommand(intersection_id, remaining_s)`; an empty list keeps the plan.
 
 Controllers know only what a real intersection measures (decision 0014). Every incoming lane has
@@ -151,7 +151,7 @@ non-green phases, non-finite or negative values, and greens outside
 Applied commands are recorded per step in diagnostics.jsonl (`controller_commands`) and
 counted in summary.json (`controller_commands_applied`).
 
-Registered controllers (decision 0020):
+Controllers of this package (decision 0020):
 
 | `controller_type` | Rule |
 | --- | --- |
@@ -162,21 +162,28 @@ Registered controllers (decision 0020):
 | `actuated` | SUMO's built-in control, with its own sensors; decides every second instead of every 5 s |
 
 Their settings were tuned on the tuning seeds and are in `baselines.json`; `metadata.json` says under
-`controller_settings` what a run used. The predictive controller follows in plan steps 23-25. Choosing the next phase (rather than
+`controller_settings` what a run used. Choosing the next phase (rather than
 only the green length) is not supported yet; it needs explicit transition validation.
+
+Other packages can add controllers without this package depending on them: they name the class under the
+entry point `traffic_simulation.controllers` in their pyproject.toml. `services/optimization` adds
+`predictive` this way (decision 0021). It can be used on the command line, in scenario files and in
+comparisons; the Runs page offers it from plan step 25. It refuses test seeds until the final comparison.
 
 ## Compare controllers
 
 ```powershell
-# Every controller on exactly the same cars, ten tuning seeds (about 6 min with 8 processes):
+# Every controller on exactly the same cars, ten tuning seeds (about 10 min with 8 processes):
 .venv\Scripts\python.exe -m traffic_simulation.compare --output artifacts/comparison --workers 8
 # Choose the settings again (280 one-hour runs, about 30 min), writes a new baselines.json:
 .venv\Scripts\python.exe -m traffic_simulation.tune --output artifacts/tuning --workers 8
 ```
 
 `compare` also takes `--scenario`, `--controllers`, `--seeds` and `--duration`. It prints the average delay
-per car, the difference to `fixed_time` with a 95% interval, the longest wait, spillbacks, collisions and
-teleports, and writes `comparison.json`. Delay is time lost compared with driving freely, plus the time
+per car, the difference to `fixed_time` with a 95% interval, the longest wait, the share of cars that wait
+over 5 minutes, the longest red while a car waited, spillbacks, collisions and teleports. A second table has
+the delay and the longest wait per road where cars enter, so that nobody's gain hides somebody's loss
+(change 6). Everything is also in `comparison.json`. Delay is time lost compared with driving freely, plus the time
 spent waiting to enter; cars still on their way at the end count too. Test seeds are refused: the final
 comparison is plan step 28.
 

@@ -5,13 +5,14 @@ from uuid import uuid4
 from .controllers import NetworkInfo, SignalState, Snapshot, create_controller, validate_commands
 from .observations import observation
 from .scenario import average_lane_vph
+from .seeds import HeldOutSeedError, split_of
 from .sensors import SensorSystem
 
 
 class Runner:
     def __init__(self, config, backend, validate, emit=lambda row: None, diagnostics=lambda row: None,
                  run_id=None, controller=None, after_step=lambda runner, data, signals, rows: None,
-                 emit_detector=lambda row: None, emit_signal=lambda row: None):
+                 emit_detector=lambda row: None, emit_signal=lambda row: None, final_test=False):
         self.config, self.backend, self.validate = config, backend, validate
         self.emit, self.diagnostics = emit, diagnostics
         # DetectorObservation rows, one per sensor and interval (decision 0014).
@@ -22,6 +23,9 @@ class Runner:
         # Called once per step, after the state is final for that step (live updates, decision 0007).
         self.after_step = after_step
         self.controller = controller or create_controller(config.controller)
+        # ``final_test`` is for the final comparison only (plan step 28).
+        if split_of(config.seed) == "test" and not self.controller.may_run_test_seeds and not final_test:
+            raise HeldOutSeedError(f"seed {config.seed} is a test seed: {self.controller.name} may not run it before the final comparison")
         self.run_id = str(run_id or uuid4())
         self.state = "created"
         self.time = 0.0
@@ -43,7 +47,8 @@ class Runner:
                                         self.config.step_length, self.emit_detector, self.emit_signal)
             self.controller.reset(NetworkInfo(dict(self.backend.lanes), dict(getattr(self.backend, "phases", {})),
                                               dict(self.backend.lane_lengths), tuple(self.backend.detectors),
-                                              getattr(self.backend, "signal_facts", {}), average_lane_vph(self.config)))
+                                              getattr(self.backend, "signal_facts", {}), average_lane_vph(self.config),
+                                              getattr(self.backend, "lane_facts", {}), self.config.network))
             self.state = "running"
         except BaseException as exc:
             self._fail(exc)
@@ -81,7 +86,7 @@ class Runner:
     def _decide(self, signal_states):
         # Sensor data only: exact lane values never reach a controller (decision 0014).
         snapshot = Snapshot(self.time, signal_states, dict(self.backend.lanes),
-                            self.sensors.time_s, self.sensors.reports, self.sensors.queues)
+                            self.sensors.time_s, self.sensors.reports, self.sensors.queues, self.sensors.signals)
         commands = validate_commands(self.controller.decide(snapshot), snapshot, self.config.controller)
         if commands:
             self.backend.apply(commands)

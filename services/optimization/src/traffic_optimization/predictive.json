@@ -1,0 +1,385 @@
+{
+  "format": "traffic-ai/predictive@1",
+  "settings": {
+    "long_wait_weight": 0.25,
+    "horizon_s": 90,
+    "shortest_green_s": 10,
+    "longest_red_s": 120,
+    "forecast": "range"
+  },
+  "tuned_on": {
+    "scenario_id": "varied",
+    "seeds": [
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010
+    ],
+    "duration_s": 3600,
+    "measure": "mean_delay_s"
+  },
+  "tuning_scores": [
+    {
+      "controller": "predictive",
+      "runs": 10,
+      "mean_delay_s": 115.44,
+      "mean_delay_interval_s": 51.79,
+      "mean_stops": 2.18,
+      "longest_wait_s": 1350.15,
+      "long_waits_percent": 8.9,
+      "longest_red_s": 70.0,
+      "roads": {
+        "E_J3": {
+          "longest_red_s": 70.0,
+          "mean_delay_s": 83.7,
+          "longest_wait_s": 388.53,
+          "long_waits_percent": 0.9
+        },
+        "J1_J2": {
+          "longest_red_s": 70.0
+        },
+        "J2_J1": {
+          "longest_red_s": 68.0
+        },
+        "J2_J3": {
+          "longest_red_s": 67.0
+        },
+        "J3_J2": {
+          "longest_red_s": 70.0
+        },
+        "N1_J1": {
+          "longest_red_s": 70.0,
+          "mean_delay_s": 312.8,
+          "longest_wait_s": 1350.15,
+          "long_waits_percent": 31.3
+        },
+        "N2_J2": {
+          "longest_red_s": 70.0,
+          "mean_delay_s": 157.5,
+          "longest_wait_s": 658.04,
+          "long_waits_percent": 13.2
+        },
+        "N3_J3": {
+          "longest_red_s": 70.0,
+          "mean_delay_s": 190.4,
+          "longest_wait_s": 950.9,
+          "long_waits_percent": 18.2
+        },
+        "S1_J1": {
+          "longest_red_s": 67.0,
+          "mean_delay_s": 44.7,
+          "longest_wait_s": 238.12,
+          "long_waits_percent": 0.0
+        },
+        "S2_J2": {
+          "longest_red_s": 61.0,
+          "mean_delay_s": 38.4,
+          "longest_wait_s": 144.18,
+          "long_waits_percent": 0.0
+        },
+        "S3_J3": {
+          "longest_red_s": 70.0,
+          "mean_delay_s": 46.1,
+          "longest_wait_s": 232.38,
+          "long_waits_percent": 0.0
+        },
+        "W_J1": {
+          "longest_red_s": 70.0,
+          "mean_delay_s": 86.0,
+          "longest_wait_s": 462.27,
+          "long_waits_percent": 2.6
+        }
+      },
+      "finished_percent": 94.1,
+      "spillbacks_between_junctions": 26,
+      "teleports": 0,
+      "collisions": 0,
+      "change_to_fixed_time_s": -53.18,
+      "change_interval_s": 16.55,
+      "better_than_fixed_time_on_seeds": 10
+    },
+    {
+      "controller": "fixed_time",
+      "runs": 10,
+      "mean_delay_s": 168.63,
+      "mean_delay_interval_s": 65.45,
+      "mean_stops": 3.54,
+      "longest_wait_s": 1299.18,
+      "long_waits_percent": 13.0,
+      "longest_red_s": 40.0,
+      "roads": {
+        "E_J3": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 128.4,
+          "longest_wait_s": 486.19,
+          "long_waits_percent": 4.1
+        },
+        "J1_J2": {
+          "longest_red_s": 40.0
+        },
+        "J2_J1": {
+          "longest_red_s": 40.0
+        },
+        "J2_J3": {
+          "longest_red_s": 40.0
+        },
+        "J3_J2": {
+          "longest_red_s": 40.0
+        },
+        "N1_J1": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 387.2,
+          "longest_wait_s": 1299.18,
+          "long_waits_percent": 36.6
+        },
+        "N2_J2": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 305.2,
+          "longest_wait_s": 1165.94,
+          "long_waits_percent": 28.5
+        },
+        "N3_J3": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 192.1,
+          "longest_wait_s": 884.46,
+          "long_waits_percent": 17.3
+        },
+        "S1_J1": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 76.0,
+          "longest_wait_s": 406.48,
+          "long_waits_percent": 0.6
+        },
+        "S2_J2": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 66.6,
+          "longest_wait_s": 242.20999999999998,
+          "long_waits_percent": 0.0
+        },
+        "S3_J3": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 86.4,
+          "longest_wait_s": 511.18,
+          "long_waits_percent": 3.4
+        },
+        "W_J1": {
+          "longest_red_s": 40.0,
+          "mean_delay_s": 139.0,
+          "longest_wait_s": 598.38,
+          "long_waits_percent": 5.5
+        }
+      },
+      "finished_percent": 90.7,
+      "spillbacks_between_junctions": 172,
+      "teleports": 0,
+      "collisions": 0
+    }
+  ],
+  "tried": [
+    {
+      "settings": {
+        "long_wait_weight": 0,
+        "horizon_s": 60,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 128.04,
+      "mean_delay_interval_s": 57.42
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0,
+        "horizon_s": 60,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 130.91,
+      "mean_delay_interval_s": 62.62
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0,
+        "horizon_s": 90,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 122.45,
+      "mean_delay_interval_s": 55.18
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0,
+        "horizon_s": 90,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 123.15,
+      "mean_delay_interval_s": 54.22
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.25,
+        "horizon_s": 60,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 119.2,
+      "mean_delay_interval_s": 56.07
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.25,
+        "horizon_s": 60,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 117.26,
+      "mean_delay_interval_s": 53.92
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.25,
+        "horizon_s": 90,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 117.79,
+      "mean_delay_interval_s": 52.69
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.25,
+        "horizon_s": 90,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 115.74,
+      "mean_delay_interval_s": 53.23
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.5,
+        "horizon_s": 60,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 120.9,
+      "mean_delay_interval_s": 58.42
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.5,
+        "horizon_s": 60,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 120.12,
+      "mean_delay_interval_s": 56.5
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.5,
+        "horizon_s": 90,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 120.65,
+      "mean_delay_interval_s": 57.67
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.5,
+        "horizon_s": 90,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 118.45,
+      "mean_delay_interval_s": 52.94
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.75,
+        "horizon_s": 60,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 122.18,
+      "mean_delay_interval_s": 56.73
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.75,
+        "horizon_s": 60,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 121.48,
+      "mean_delay_interval_s": 58.21
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.75,
+        "horizon_s": 90,
+        "shortest_green_s": 5,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 120.81,
+      "mean_delay_interval_s": 58.69
+    },
+    {
+      "settings": {
+        "long_wait_weight": 0.75,
+        "horizon_s": 90,
+        "shortest_green_s": 10,
+        "longest_red_s": 120,
+        "forecast": "expected"
+      },
+      "mean_delay_s": 123.76,
+      "mean_delay_interval_s": 57.46
+    }
+  ],
+  "forecasts": [
+    {
+      "forecast": "expected",
+      "mean_delay_s": 115.74,
+      "mean_delay_interval_s": 53.23,
+      "change_to_expected_s": 0.0,
+      "change_interval_s": 0.0
+    },
+    {
+      "forecast": "range",
+      "mean_delay_s": 115.44,
+      "mean_delay_interval_s": 51.79,
+      "change_to_expected_s": -0.29,
+      "change_interval_s": 5.99
+    },
+    {
+      "forecast": "last_minute",
+      "mean_delay_s": 120.2,
+      "mean_delay_interval_s": 54.16,
+      "change_to_expected_s": 4.46,
+      "change_interval_s": 4.33
+    }
+  ]
+}

@@ -21,8 +21,8 @@ These changes address known limitations. They are **not** approved work. Each on
 | 2 | Sensor-only data for controllers and ML | before 17a | **implement** (2026-12-14), with the advance sensor near the start of the lane; done (decision 0014) |
 | 3 | Many seeds and a held-out test set | before 18 | **implement** (2026-12-14): the split exists (`traffic_simulation/seeds.py`); collecting data and building the dataset refuse test seeds (step 18, decision 0016); training accepts only training seeds, saved models list them, and the test seeds have their own command, to be run once in step 28 (step 19, decision 0017) |
 | 4 | Check the queueing model against SUMO | before 21 | **implement** (2026-12-15); done with step 21 (decision 0019) |
-| 5 | Forecast uncertainty | before 19, used in 23 | **implement** (2026-12-14): the model gives a low and a high value (step 19, decision 0017); step 23 compares the optimizer with and without them |
-| 6 | Fairness limit on waiting | before 23 | undecided |
+| 5 | Forecast uncertainty | before 19, used in 23 | **implement** (2026-12-14): the model gives a low and a high value (step 19, decision 0017); compared in step 23 (decision 0021): no clear difference |
+| 6 | Fairness limit on waiting | before 23 | **implement** (2026-12-16), adapted: the 120 s limit on red in the optimizer, long waits count extra, and fairness figures for every controller; done with step 23 (decision 0021) |
 | 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
 | 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | **implement** (2026-12-15); done with step 22 (decision 0020) |
 | 9 | Turn lanes and turn phases | before 21, built by 26 | **implement** (2026-12-15): the queueing model handles any number of lanes and green phases (step 21); the generator option is built in step 26 |

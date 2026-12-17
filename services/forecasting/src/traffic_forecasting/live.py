@@ -10,6 +10,7 @@ from typing import Any, Callable, Mapping
 
 import numpy as np
 
+from traffic_simulation.network import NetworkSpec
 from traffic_simulation.observations import contract_validator
 from traffic_simulation.scenario import Config, load_scenario
 from traffic_simulation.seeds import split_of
@@ -27,6 +28,11 @@ class ForecastsUnavailable(Exception):
     """This run gets no forecasts; the message says why."""
 
 
+def knows_network(model: ArrivalModel, network: NetworkSpec | None) -> bool:
+    """Was the model trained on this road network?"""
+    return any(load_scenario(name).network == network for name in model.document["training"]["scenarios"])
+
+
 def check_run(config: Config, model: ArrivalModel) -> None:
     """Refuse runs the model must not or cannot forecast."""
     if split_of(config.seed) == "test":
@@ -34,7 +40,7 @@ def check_run(config: Config, model: ArrivalModel) -> None:
     if interval_for(config.step_length) != INTERVAL_S:
         raise ForecastsUnavailable(f"forecasts need sensor reports every {INTERVAL_S} s, which a step length of "
                                    f"{config.step_length:g} s does not give")
-    if all(load_scenario(name).network != config.network for name in model.document["training"]["scenarios"]):
+    if not knows_network(model, config.network):
         raise ForecastsUnavailable(f"model {model.version} was not trained on the road network {config.network.id}")
 
 

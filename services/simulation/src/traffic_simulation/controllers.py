@@ -16,11 +16,14 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from functools import lru_cache
+from importlib.metadata import entry_points
 import math
 from types import MappingProxyType
 from typing import Any, Mapping
 
-from .sensors import Detector, LaneSensors, QueueEstimate
+from .network import NetworkSpec
+from .sensors import Detector, LaneSensors, LaneSignal, QueueEstimate
 
 
 @dataclass(frozen=True)
@@ -29,8 +32,8 @@ class ControllerConfig:
     interval_s: float = 5
     min_green_s: float = 5
     max_green_s: float = 60
-    # Replaces the tuned settings of a baseline controller for one run (baselines.py, decision 0020).
-    settings: Mapping[str, float] | None = None
+    # Replaces the controller's tuned settings for one run (decisions 0020, 0021).
+    settings: Mapping[str, float | str] | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,10 @@ class NetworkInfo:
     signals: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     # Vehicles per hour on each lane in an average run of the scenario; says nothing about this run.
     average_vph: Mapping[str, float] = field(default_factory=dict)
+    # Lane -> its intersection, length and the lanes that feed it (decision 0016), and what the network was
+    # generated from, so that a controller can tell which network this is (decision 0021).
+    lanes: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    spec: NetworkSpec | None = None
 
     @property
     def intersections(self) -> list[str]:
@@ -76,6 +83,7 @@ class Snapshot:
     sensor_time_s: float | None = None
     sensors: Mapping[str, LaneSensors] = field(default_factory=lambda: MappingProxyType({}))     # by lane id
     queues: Mapping[str, QueueEstimate] = field(default_factory=lambda: MappingProxyType({}))    # by lane id
+    lane_signals: Mapping[str, LaneSignal] = field(default_factory=lambda: MappingProxyType({}))  # by lane id
 
 
 @dataclass(frozen=True)
@@ -94,9 +102,19 @@ class Controller(ABC):
     """Base class for every signal controller."""
 
     name: str = ""
+    # False: runs with a test seed are refused until the final comparison (change 3, decision 0021).
+    may_run_test_seeds: bool = True
 
     def __init__(self, config: ControllerConfig):
         self.config = config
+
+    @classmethod
+    def settings_of(cls, config: ControllerConfig) -> dict[str, float | str]:
+        """The settings a run uses: those in the config, or the tuned ones. Raises ValueError if they do
+        not fit. Controllers without settings accept none."""
+        if config.settings:
+            raise ValueError(f"controller {cls.name}: settings must be [], not {sorted(config.settings)}")
+        return {}
 
     def reset(self, network: NetworkInfo) -> None:
         """Called once after the simulation starts and before the first decision."""
@@ -130,11 +148,32 @@ class FixedTimeController(Controller):
         return []
 
 
+# Controllers of other packages. They name themselves under this entry point in their pyproject.toml, so
+# this package does not depend on them.
+PLUGINS = "traffic_simulation.controllers"
+
+
+@lru_cache(maxsize=1)
+def all_controllers() -> Mapping[str, type[Controller]]:
+    """The controllers of this package and the installed ones of other packages."""
+    found = dict(CONTROLLERS)
+    for entry in entry_points(group=PLUGINS):
+        if entry.name in found:
+            raise ValueError(f"controller name {entry.name!r} is taken")
+        found[entry.name] = entry.load()
+    return MappingProxyType(found)
+
+
+def controller_class(name: str) -> type[Controller]:
+    # Built-in controllers never load the other packages, which takes a second.
+    found = CONTROLLERS.get(name) or all_controllers().get(name)
+    if found is None:
+        raise ValueError(f"unknown controller type {name!r}; choose from {sorted(all_controllers())}")
+    return found
+
+
 def create_controller(config: ControllerConfig) -> Controller:
-    try:
-        return CONTROLLERS[config.type](config)
-    except KeyError:
-        raise ValueError(f"unknown controller type {config.type!r}; choose from {sorted(CONTROLLERS)}") from None
+    return controller_class(config.type)(config)
 
 
 def validate_commands(commands, snapshot: Snapshot, config: ControllerConfig) -> list[GreenDurationCommand]:
@@ -163,7 +202,8 @@ def validate_commands(commands, snapshot: Snapshot, config: ControllerConfig) ->
 
 
 def controller_catalog() -> list[dict]:
-    """Registered controllers for the browser's run form (ScenarioCatalog, decision 0008)."""
+    """Controllers for the browser's run form (ScenarioCatalog, decision 0008): those of this package.
+    The predictive one joins them in plan step 25."""
     return [{"controller_type": name, "description": (cls.__doc__ or name).strip().splitlines()[0]}
             for name, cls in sorted(CONTROLLERS.items())]
 

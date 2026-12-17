@@ -1,9 +1,10 @@
 """The queueing model (decision 0019, plan step 21): conservation, boundaries, hand-worked cases."""
+from dataclasses import replace
 import random
 import unittest
 
 from traffic_optimization.queueing import (
-    Lane, LaneStart, Movement, Network, Parameters, QueueModel, per_second)
+    Lane, LaneStart, Movement, Network, Parameters, QueueModel, discharge, per_second)
 
 # Round numbers, so that the expected values below can be worked out by hand.
 P = Parameters(drive_speed_mps=10, start_delay_s=2, priority_rate=0.5, yielding_rate=0.125, yellow_rate=0.25,
@@ -37,6 +38,14 @@ class HandWorked(unittest.TestCase):
         self.assertEqual(a.departures, [0, 0, 0, .5, .5, .5, .5, .5, .5, 0, 0])
         self.assertEqual(a.waiting, [3, 3, 3, 2.5, 2, 1.5, 1, .5, 0, 0, 0])
         self.assertEqual(a.vehicles, a.waiting)
+
+    def test_head_start_before_the_first_car_that_gives_way(self):
+        # A quarter gives way: 3 others are expected before it. A third of that is 1 car at the full rate.
+        shared, plan = single(((0, .75, None), (1, .25, None))), {"J1": [("Gg", 7)]}
+        for head_start, expected in ((1.0, [0, 0, .5, .5, .5, .5, .5]), (1 / 3, [0, 0, .5, .5, .125, .125, .125]), (0.0, [0, 0] + [.125] * 5)):
+            a = run(shared, {"A": waiting(9)}, plan, {"A": [0] * 7}, 7, replace(P, head_start=head_start)).lanes["A"]
+            self.assertTrue(all(abs(x - y) < 1e-9 for x, y in zip(a.departures[1:], expected)), a.departures)
+            self.assertEqual(discharge(shared.lanes["A"], "Gg", 7, replace(P, head_start=head_start)), a.departures[1:])
 
     def test_red_yellow_and_a_new_green(self):
         plan = {"J1": [("r", 2), ("G", 4), ("y", 2), ("r", 1), ("G", 3)]}

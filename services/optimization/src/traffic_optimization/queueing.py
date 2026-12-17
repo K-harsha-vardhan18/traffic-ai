@@ -33,6 +33,9 @@ class Parameters:
     start_delay_s: int = 1              # of green, before the first car moves
     priority_rate: float = 0.40         # cars per second of green, when they need not give way
     yielding_rate: float = 0.17         # the same for a lane held up by cars that must give way
+    # Such a lane empties faster until the first car that must give way is in front. This is the part of
+    # the cars expected before it that really gets through (decision 0021).
+    head_start: float = 1.0
     yellow_rate: float = 0.15           # cars per second of yellow
     jam_spacing_m: float = 7.5          # road used per standing car (decision 0013)
     crossing_s: int = 4                 # from a stop line to the next road's advance sensor
@@ -41,6 +44,8 @@ class Parameters:
         for name in ("drive_speed_mps", "priority_rate", "yielding_rate", "jam_spacing_m"):
             if not getattr(self, name) > 0:
                 raise ValueError(f"{name} must be positive")
+        if not 0 <= self.head_start <= 1:
+            raise ValueError("head_start must lie between 0 and 1")
         if self.yellow_rate < 0 or any(not isinstance(v, int) or v < 0 for v in (self.start_delay_s, self.crossing_s)):
             raise ValueError("yellow_rate must not be negative; delays must be whole seconds, 0 or more")
 
@@ -230,7 +235,7 @@ class _LaneRun:
         if held_up <= EPSILON:
             rate = self.rate or self.p.priority_rate
         else:
-            free = (1 - held_up) / held_up - self.left_since_green
+            free = self.p.head_start * (1 - held_up) / held_up - self.left_since_green
             slow = 0.0 if stopped > EPSILON else (self.rate or self.p.yielding_rate)
             rate = max(slow, min(self.p.priority_rate, max(0.0, free)))
         return min(self.waiting, rate)
@@ -239,6 +244,16 @@ class _LaneRun:
         self.left += count
         self.left_since_green += count
         self.vehicles -= count
+
+
+def discharge(lane: Lane, state: str, seconds: int, parameters: Parameters) -> list[float]:
+    """Cars that leave an endless queue in each second of a green that starts now."""
+    run = _LaneRun(lane, LaneStart(1e9, 1e9), parameters)
+    result = []
+    for _ in range(seconds):
+        result.append(run.capacity(state))
+        run.leave(result[-1])
+    return result
 
 
 class QueueModel:

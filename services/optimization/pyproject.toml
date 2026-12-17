@@ -7,14 +7,15 @@ name = "traffic-optimization"
 version = "0.1.0"
 requires-python = ">=3.11"
 # traffic-simulation is the local package in services/; install both in the same pip command.
-dependencies = ["traffic-simulation"]
+# So is traffic-forecasting, whose arrival model the predictive controller uses.
+dependencies = ["traffic-simulation", "traffic-forecasting[model]", "numpy>=2,<3"]
 
-[project.optional-dependencies]
-# Only for traffic_optimization.check, which scores the queueing model with real forecasts.
-check = ["traffic-forecasting[model]", "numpy>=2,<3"]
+# traffic_simulation finds the controller here (decision 0021).
+[project.entry-points."traffic_simulation.controllers"]
+predictive = "traffic_optimization.controller:PredictiveController"
 
 [tool.setuptools.package-data]
-traffic_optimization = ["parameters.json"]
+traffic_optimization = ["parameters.json", "predictive.json"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

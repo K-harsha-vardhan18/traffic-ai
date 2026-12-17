@@ -16,7 +16,8 @@ import math
 from pathlib import Path
 from typing import Any, Mapping
 
-from .controllers import Controller, ControllerConfig, GreenDurationCommand, NetworkInfo, Snapshot, is_green_state, register
+from .controllers import (
+    Controller, ControllerConfig, GreenDurationCommand, NetworkInfo, Snapshot, controller_class, is_green_state, register)
 
 SETTINGS_FILE = Path(__file__).parent / "baselines.json"
 SETTINGS_FORMAT = "traffic-ai/baselines@1"
@@ -37,8 +38,10 @@ def _tuned() -> dict[str, Any]:
 
 def settings_of(config: ControllerConfig) -> dict[str, float]:
     """The settings a controller runs with: its own, or the tuned ones. Empty for ``fixed_time``."""
-    expected = GRID_KEYS.get(config.type, set())
-    settings = dict(config.settings) if config.settings is not None else dict(_tuned()[config.type]) if expected else {}
+    if config.type not in GRID_KEYS:
+        return controller_class(config.type).settings_of(config)
+    expected = GRID_KEYS[config.type]
+    settings = dict(config.settings) if config.settings is not None else dict(_tuned()[config.type])
     if set(settings) != expected:
         raise ValueError(f"controller {config.type}: settings must be {sorted(expected)}, not {sorted(settings)}")
     if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 for v in settings.values()):
