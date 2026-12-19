@@ -9,7 +9,8 @@ controller that lets fewer vehicles through would look better.
 
 An average can hide that one road pays for the others, so every comparison also shows, per road where
 vehicles enter, the delay, the longest wait and how many wait over 5 minutes, and for every road how long
-it was red while a vehicle waited (change 6).
+it was red while a vehicle waited (change 6). "Green into a full road" counts the lane-seconds per hour
+in which a lane had green and a waiting vehicle while a road behind its junction was full (decision 0022).
 """
 from __future__ import annotations
 
@@ -25,13 +26,14 @@ import xml.etree.ElementTree as ET
 
 from .backend import TraCIBackend
 from .controllers import FixedTimeController, all_controllers
+from .fullroads import FullRoads
 from .rundir import write_json_atomic
 from .runner import Runner
 from .scenario import Config, available_scenarios, load_scenario
 from .seeds import DEVELOPMENT, require_development, seeds, split_of
 from .spillback import SpillbackDetector
 
-FORMAT = "traffic-ai/comparison@2"
+FORMAT = "traffic-ai/comparison@3"
 REFERENCE = FixedTimeController.name
 LONG_WAIT_S = 300
 # 97.5% points of Student's t distribution, by degrees of freedom; 1.96 is close enough beyond 30.
@@ -102,7 +104,8 @@ def run_once(config: Config, check_seeds=require_development) -> dict[str, Any]:
             runner.start()
             spillback = SpillbackDetector.from_backend(backend, config.step_length)
             red = RedWatch(backend.signal_lanes)
-            runner.after_step = lambda *step: (spillback.after_step(*step), red.after_step(*step))
+            full = FullRoads.from_backend(backend, config.step_length)
+            runner.after_step = lambda *step: (spillback.after_step(*step), red.after_step(*step), full.after_step(*step))
             while runner.state == "running":
                 runner.step()
         finally:
@@ -111,8 +114,8 @@ def run_once(config: Config, check_seeds=require_development) -> dict[str, Any]:
         return {"controller": config.controller.type, "settings": backend.metadata["controller_settings"], "seed": config.seed,
                 **trip_statistics(Path(directory) / "tripinfo.xml", entry_roads(Path(directory) / "demand.rou.xml")),
                 "longest_red_s": max(red.longest_s.values()), "longest_red_by_road_s": dict(sorted(red.longest_s.items())),
-                "spillbacks_between_junctions": len(blocked),
-                "teleports": runner.teleports, "collisions": runner.collisions}
+                "spillbacks_between_junctions": len(blocked), "green_into_full_road_s": full.green_into_full_s,
+                "simulated_s": runner.time, "teleports": runner.teleports, "collisions": runner.collisions}
 
 
 def run_all(configs: Iterable[Config], workers: int = 1, report: Callable[[dict], None] = lambda run: None,
@@ -183,6 +186,8 @@ def summarize(runs: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
                "long_waits_percent": round(100 * sum(r["long_waits"] for r in own.values()) / sum(r["vehicles"] for r in own.values()), 1),
                "longest_red_s": max(run["longest_red_s"] for run in own.values()), "roads": _by_road(list(own.values())),
                "finished_percent": round(100 * sum(r["finished"] for r in own.values()) / sum(r["vehicles"] for r in own.values()), 1),
+               "green_into_full_road_per_hour_s": round(3600 * sum(r["green_into_full_road_s"] for r in own.values())
+                                                        / sum(r["simulated_s"] for r in own.values()), 1),
                **{key: sum(run[key] for run in own.values()) for key in ("spillbacks_between_junctions", "teleports", "collisions")}}
         if reference is not None and name != REFERENCE:
             change, width = mean_and_interval([run["mean_delay_s"] - reference[seed]["mean_delay_s"] for seed, run in own.items()])
@@ -195,14 +200,15 @@ def summarize(runs: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 def table(rows: list[Mapping[str, Any]]) -> str:
     lines = [f"{'controller':14}{'delay':>9}{'vs fixed_time (95%)':>24}{'better on':>11}{'longest wait':>14}{'over 5 min':>12}{'longest red':>13}{'finished':>10}"
-             f"{'spillbacks':>12}{'collisions':>12}{'teleports':>11}"]
+             f"{'spillbacks':>12}{'full-road green':>17}{'collisions':>12}{'teleports':>11}"]
     for row in rows:
         width = row.get("change_interval_s")
         change = "" if "change_to_fixed_time_s" not in row else f"{row['change_to_fixed_time_s']:+.1f} s" + (f" +- {width:.1f}" if width is not None else "")
         better = f"{row['better_than_fixed_time_on_seeds']}/{row['runs']}" if change else ""
         lines.append(f"{row['controller']:14}{row['mean_delay_s']:7.1f} s{change:>24}{better:>11}{row['longest_wait_s']:12.0f} s"
                      f"{row['long_waits_percent']:11.1f}%{row['longest_red_s']:11.0f} s"
-                     f"{row['finished_percent']:9.1f}%{row['spillbacks_between_junctions']:12}{row['collisions']:12}{row['teleports']:11}")
+                     f"{row['finished_percent']:9.1f}%{row['spillbacks_between_junctions']:12}{row['green_into_full_road_per_hour_s']:15.0f} s"
+                     f"{row['collisions']:12}{row['teleports']:11}")
     return "\n".join(lines)
 
 

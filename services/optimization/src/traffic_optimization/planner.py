@@ -34,8 +34,8 @@ class PlanModel:
         self.lanes = list(network.lanes)
         index = {lane: i for i, lane in enumerate(self.lanes)}
         items = [network.lanes[lane] for lane in self.lanes]
-        self.linked = np.array([bool(network.feeders(lane)) for lane in self.lanes])
-        self._storage = np.array([[lane.length_m / self.p.jam_spacing_m] for lane in items])
+        self.linked = np.array([bool(network.feeders(lane)) for lane in self.lanes])      # between two junctions
+        self._storage = np.array([[network.storage(lane, self.p)] for lane in self.lanes])
         self._distance = np.array([[lane.distance_m] for lane in items])
         # flows[a, b]: the share of lane b's cars that go to lane a.
         self.flows = np.zeros((len(items), len(items)))
@@ -76,14 +76,19 @@ class PlanModel:
               entering: np.ndarray | None = None, weights: np.ndarray | None = None) -> np.ndarray:
         """Car-seconds spent waiting under each plan.
 
-        ``arrivals``: cars per second, second x lane; not used for lanes between junctions, which get the
-        cars that the model itself sends there. ``entering``: cars per second that are already on their way
-        to each of those lanes. ``weights``: how much waiting on each lane counts."""
+        ``arrivals``: cars per second, second x lane. A lane between junctions whose column is NaN gets the
+        cars that the model itself sends there, as a lane left out in ``QueueModel.predict``; the controller
+        gives the forecast for every lane (decision 0022). ``entering``: cars per second that are already on
+        their way to each of those lanes. ``weights``: how much waiting on each lane counts."""
         p = self.p
         green, yellow, held_up, stopped = self._signals(programs)
         seconds, lanes, plans = green.shape
         if len(arrivals) < seconds:
             raise ValueError(f"arrivals must cover {seconds} s")
+        missing = np.isnan(arrivals[:seconds])
+        linked = missing.any(axis=0)
+        if (missing != linked).any() or (linked & ~self.linked).any():
+            raise ValueError("arrivals may be left out (NaN) only for whole lanes between junctions")
         starts = [start[lane] for lane in self.lanes]
         column = lambda values: np.repeat(np.array(values, dtype=float)[:, None], plans, axis=1)
 
@@ -116,9 +121,10 @@ class PlanModel:
         hop = max(1, p.crossing_s)
         crossing = np.zeros((seconds + hop + 1, lanes, plans))
         if entering is not None:
-            crossing[1:hop + 1] = (entering * self.linked)[None, :, None]
+            crossing[1:hop + 1] = (entering * linked)[None, :, None]
         underway = crossing[1:hop + 1].sum(axis=0)
-        from_outside = np.where(self.linked, 0.0, arrivals[:seconds])[:, :, None]
+        from_outside = np.where(linked, 0.0, arrivals[:seconds])[:, :, None]
+        sent = linked[:, None].astype(float)
         always_room = np.ones((1, plans))
         for t in range(1, seconds + 1):
             underway = underway - crossing[t]
@@ -143,7 +149,7 @@ class PlanModel:
             fits = np.where(demand <= room, 1.0, room / np.maximum(demand, EPSILON))
             leaving = leaving * np.concatenate([fits, always_room])[self._exits].min(axis=1)
             left, left_since_green, vehicles = left + leaving, left_since_green + leaving, vehicles - leaving
-            crossing[t + hop] = self.flows @ leaving
+            crossing[t + hop] = (self.flows @ leaving) * sent
             underway = underway + crossing[t + hop]
             waited += np.maximum(0.0, joined - left) + outside
         return waited.sum(axis=0) if weights is None else (weights[:, None] * waited).sum(axis=0)

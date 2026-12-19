@@ -8,8 +8,9 @@ signals. Only what forecasting may read is kept: ``metadata.json``, ``detectors.
 ``signals.jsonl`` and ``summary.json``. Test seeds are refused (change 3).
 
 ``--exact`` also keeps ``updates.jsonl``, which has the true number of vehicles and the true queue
-of every lane in every second. It is only for checking the queueing model against SUMO (change 4,
-decision 0019), never an input for forecasts or controllers.
+of every lane in every second, and ``full_roads.json``, how many cars were on a lane whenever it became
+full (decision 0022). They are only for checking the queueing model against SUMO (change 4, decision
+0019), never an input for forecasts or controllers.
 """
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from .backend import TraCIBackend
 from .controllers import Controller, ControllerConfig, FixedTimeController, GreenDurationCommand, Snapshot
+from .fullroads import FullRoads
 from .live import LiveUpdates
 from .rundir import row_writer, write_json_atomic
 from .runner import Runner
@@ -91,10 +93,12 @@ def collect_run(config: Config, controller: str, directory: Path, check_seeds=re
         runner = Runner(config, backend, lambda row: None, run_id=identifier, controller=CONTROLLERS[controller](config),
                         emit_detector=row_writer(detectors, detector_validator()),
                         emit_signal=row_writer(signals, signal_validator()))
-        if exact:
-            runner.after_step = LiveUpdates(identifier, row_writer(updates)).after_step
+        full = None
         try:
             runner.start()
+            if exact:
+                live, full = LiveUpdates(identifier, row_writer(updates)), FullRoads.from_backend(backend, config.step_length)
+                runner.after_step = lambda *step: (live.after_step(*step), full.after_step(*step))
             while runner.state == "running":
                 runner.step()
         finally:
@@ -104,6 +108,8 @@ def collect_run(config: Config, controller: str, directory: Path, check_seeds=re
     write_json_atomic(directory / "metadata.json", {
         "config": recorded, "run_id": identifier, "sumo_version": backend.metadata["sumo_version"],
         "lanes": backend.metadata["lanes"], "signals": backend.metadata["signals"]})
+    if full is not None:
+        write_json_atomic(directory / "full_roads.json", full.document())
     summary = runner.summary()
     write_json_atomic(directory / "summary.json", summary)
     return summary

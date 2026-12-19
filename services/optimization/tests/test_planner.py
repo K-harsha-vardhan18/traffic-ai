@@ -9,7 +9,7 @@ from traffic_optimization.queueing import Lane, LaneStart, Movement, Network, Pa
 from traffic_simulation.baselines import Junction
 
 P = Parameters(drive_speed_mps=10, start_delay_s=2, priority_rate=0.5, yielding_rate=0.125, yellow_rate=0.25,
-               jam_spacing_m=10, crossing_s=3, head_start=0.5)
+               jam_spacing_m=10, blocking_spacing_m=10, crossing_s=3, head_start=0.5)
 CLEARANCE = (("y", 3), ("r", 2))
 
 
@@ -49,10 +49,12 @@ class SameAsTheReference(unittest.TestCase):
     STATES = {"J1": ["GGrr", "yyrr", "rrrr", "rrGg", "rryy", "Grrr"], "J2": ["Ggr", "yyr", "rrr", "rrG", "grr"]}
 
     def test_random_plans(self):
+        """Arrivals on the road between the junctions from the model itself, or given (decision 0022)."""
         rnd, seconds, plans = random.Random(7), 70, 6
-        model, reference = PlanModel(self.NETWORK, P), QueueModel(self.NETWORK, P)
+        spaced = Parameters(**{**P.__dict__, "blocking_spacing_m": 13.0})
+        model, reference = PlanModel(self.NETWORK, spaced), QueueModel(self.NETWORK, spaced)
         blocked = False
-        for _ in range(40):
+        for case in range(60):
             start = {}
             for name, item in self.NETWORK.lanes.items():
                 cars = rnd.uniform(0, item.length_m / 10)
@@ -61,8 +63,11 @@ class SameAsTheReference(unittest.TestCase):
             arrivals = np.array([[rnd.choice((0, .1, .6)) for _ in model.lanes] for _ in range(seconds)])
             programs = {name: (states, np.array([[rnd.randrange(len(states)) for _ in range(plans)] for _ in range(seconds // 7)]).repeat(7, axis=0))
                         for name, states in self.STATES.items()}
-            own = {name: arrivals[:, i].tolist() for i, name in enumerate(model.lanes) if name != "M"}
-            result = model.delay(start, programs, arrivals)
+            given = case % 2 == 1
+            own = {name: arrivals[:, i].tolist() for i, name in enumerate(model.lanes) if given or name != "M"}
+            if not given:
+                arrivals[:, model.lanes.index("M")] = np.nan
+            result = model.delay(start, programs, arrivals, entering=np.full(4, .2) if case % 4 == 1 else None)
             for k in range(plans):
                 plan = {name: [(states[s], 1) for s in shown[:, k]] for name, (states, shown) in programs.items()}
                 expected = reference.predict(start, plan, own, seconds)
@@ -70,10 +75,28 @@ class SameAsTheReference(unittest.TestCase):
                 blocked |= any(values.blocked_s > 0 for values in expected.lanes.values())
         self.assertTrue(blocked)                # the cases include full roads
 
+    def test_arrivals_left_out_only_for_roads_between_junctions(self):
+        model = PlanModel(self.NETWORK, P)
+        programs = {name: (states, np.zeros((10, 1), dtype=int)) for name, states in self.STATES.items()}
+        start = {name: LaneStart() for name in model.lanes}
+        for column, rows in ((model.lanes.index("W"), slice(None)), (model.lanes.index("M"), slice(0, 3))):
+            arrivals = np.zeros((10, 4))
+            arrivals[rows, column] = np.nan
+            with self.assertRaises(ValueError):
+                model.delay(start, programs, arrivals)
+
+    def test_a_road_between_junctions_is_full_sooner(self):
+        """M is 60 m: 6 standing cars, but full with 4 when a car needs 15 m there; roads from outside keep 10 m."""
+        spaced = Parameters(**{**P.__dict__, "blocking_spacing_m": 15.0})
+        model = PlanModel(self.NETWORK, spaced)
+        self.assertEqual(dict(zip(model.lanes, model._storage[:, 0].tolist())), {"W": 20.0, "N": 20.0, "M": 4.0, "S": 10.0})
+        self.assertEqual(self.NETWORK.storage("M", spaced), 4.0)
+
     def test_weights_and_cars_on_their_way(self):
         model = PlanModel(self.NETWORK, P)
         programs = {name: (["r" * len(states[0])], np.zeros((10, 1), dtype=int)) for name, states in self.STATES.items()}
         start, none = {name: LaneStart(2, 2) for name in model.lanes}, np.zeros((10, 4))
+        none[:, model.lanes.index("M")] = np.nan       # M gets what the model sends
         self.assertEqual(model.delay(start, programs, none)[0], 4 * 2 * 10)
         self.assertEqual(model.delay(start, programs, none, weights=np.array([1, 0, 0, 3]))[0], (1 + 3) * 2 * 10)
         more = model.delay({**start, "M": LaneStart(5, 5)}, programs, none, entering=np.full(4, .5))[0]

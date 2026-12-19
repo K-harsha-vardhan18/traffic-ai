@@ -21,7 +21,8 @@ from traffic_simulation.tune import combinations, tune
 def run(controller, seed, delay, vehicles=100, **other):
     return {"controller": controller, "seed": seed, "mean_delay_s": delay, "vehicles": vehicles, "finished": 90, "mean_stops": 2.0,
             "longest_wait_s": 50.0, "long_waits": 2, "longest_red_s": 40.0, "longest_red_by_road_s": {"A_J1": 40.0, "J2_J1": 30.0},
-            "roads": {"A_J1": {"vehicles": vehicles, "mean_delay_s": delay, "longest_wait_s": 50.0, "long_waits": 2}}, "spillbacks_between_junctions": 1, "teleports": 0, "collisions": 0} | other
+            "roads": {"A_J1": {"vehicles": vehicles, "mean_delay_s": delay, "longest_wait_s": 50.0, "long_waits": 2}}, "spillbacks_between_junctions": 1,
+            "green_into_full_road_s": 30.0, "simulated_s": 3600.0, "teleports": 0, "collisions": 0} | other
 
 
 class Statistics(unittest.TestCase):
@@ -74,6 +75,13 @@ class Statistics(unittest.TestCase):
                                           "J2_J1": {"longest_red_s": 70}})
         self.assertIn("175 (50)", road_table(rows))
         self.assertNotIn("J2_J1", road_table(rows))                         # nobody enters there
+
+    def test_green_into_a_full_road_is_per_hour(self):
+        rows = summarize([run("fixed_time", 1, 100, green_into_full_road_s=50.0, simulated_s=600.0), run("fixed_time", 2, 100),
+                          run("webster", 1, 90, green_into_full_road_s=0.0, simulated_s=600.0), run("webster", 2, 90, green_into_full_road_s=0.0)])
+        # (50 + 30) lane-seconds in 4200 s
+        self.assertEqual({row["controller"]: row["green_into_full_road_per_hour_s"] for row in rows}, {"fixed_time": 68.6, "webster": 0.0})
+        self.assertIn("full-road green", table(rows))
 
     def test_interval_by_hand(self):
         self.assertEqual(mean_and_interval([4]), (4, None))
