@@ -10,7 +10,8 @@ import xml.etree.ElementTree as ET
 
 from traffic_simulation import compare
 from traffic_simulation.backend import TraCIBackend, binary
-from traffic_simulation.compare import main, mean_and_interval, run_once, summarize, table, trip_statistics
+from traffic_simulation.compare import (
+    RedWatch, entry_roads, main, mean_and_interval, road_table, run_once, summarize, table, trip_statistics)
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import load_scenario, scheduled_vehicles
 from traffic_simulation.seeds import HeldOutSeedError
@@ -19,7 +20,8 @@ from traffic_simulation.tune import combinations, tune
 
 def run(controller, seed, delay, vehicles=100, **other):
     return {"controller": controller, "seed": seed, "mean_delay_s": delay, "vehicles": vehicles, "finished": 90, "mean_stops": 2.0,
-            "longest_wait_s": 50.0, "spillbacks_between_junctions": 1, "teleports": 0, "collisions": 0} | other
+            "longest_wait_s": 50.0, "long_waits": 2, "longest_red_s": 40.0, "longest_red_by_road_s": {"A_J1": 40.0, "J2_J1": 30.0},
+            "roads": {"A_J1": {"vehicles": vehicles, "mean_delay_s": delay, "longest_wait_s": 50.0, "long_waits": 2}}, "spillbacks_between_junctions": 1, "teleports": 0, "collisions": 0} | other
 
 
 class Statistics(unittest.TestCase):
@@ -38,6 +40,40 @@ class Statistics(unittest.TestCase):
         self.assertEqual((result["vehicles"], result["finished"], result["longest_wait_s"]), (3, 1, 70))
         self.assertAlmostEqual(result["mean_delay_s"], (10 + 60 + 70) / 3)
         self.assertAlmostEqual(result["mean_stops"], 4 / 3)
+
+    def test_figures_per_road_by_hand(self):
+        trip = '<tripinfo id="{}" arrival="1" timeLoss="{}" departDelay="{}" waitingTime="{}" waitingCount="0"/>'
+        route = '<vehicle id="{}"><route edges="{}"/></vehicle>'
+        with tempfile.TemporaryDirectory() as directory:
+            trips, routes = Path(directory) / "t.xml", Path(directory) / "r.xml"
+            trips.write_text("<t>" + trip.format("v0", 400, 10, 290) + trip.format("v1", 20, 0, 301) + trip.format("v2", 30, 0, 5) + "</t>", encoding="utf-8")
+            routes.write_text("<r>" + route.format("v0", "N1_J1 J1_J2") + route.format("v1", "N1_J1 J1_S1") + route.format("v2", "W_J1 J1_J2") + "</r>", encoding="utf-8")
+            roads = entry_roads(routes)
+            result = trip_statistics(trips, roads)
+        self.assertEqual(roads, {"v0": "N1_J1", "v1": "N1_J1", "v2": "W_J1"})
+        self.assertEqual(result["long_waits"], 1)                           # exactly 300 s is not over 5 minutes
+        self.assertEqual(result["roads"], {"N1_J1": {"vehicles": 2, "mean_delay_s": 215, "longest_wait_s": 301, "long_waits": 1},
+                                           "W_J1": {"vehicles": 1, "mean_delay_s": 30, "longest_wait_s": 5, "long_waits": 0}})
+
+    def test_longest_red_by_hand(self):
+        watch = RedWatch({"J1": ["A_J1_0", "A_J1_0", "B_J1_0"]})
+        # second: state, vehicles standing on A and B
+        for second, (state, a, b) in enumerate([("rrG", 0, 0), ("rrG", 1, 0), ("rry", 0, 1), ("rrr", 2, 1), ("Grr", 2, 1), ("rrr", 0, 0)], start=1):
+            watch.add_step(second, {"J1": state}, {"A_J1_0": a, "B_J1_0": b})
+        # A: from second 2 until green in second 5, also while its car only creeps. B: yellow counts as red.
+        self.assertEqual(watch.longest_s, {"A_J1": 3, "B_J1": 4})
+
+    def test_fairness_is_reported_for_every_controller(self):
+        rows = summarize([run("fixed_time", 1, 100), run("fixed_time", 2, 200, vehicles=300, longest_red_s=70.0, longest_red_by_road_s={"A_J1": 5.0, "J2_J1": 70.0}),
+                          run("webster", 1, 10), run("webster", 2, 20, vehicles=300)])
+        for row in rows:
+            self.assertEqual((row["long_waits_percent"], set(row["roads"])), (1.0, {"A_J1", "J2_J1"}))
+        fixed = rows[1]
+        self.assertEqual(fixed["longest_red_s"], 70)
+        self.assertEqual(fixed["roads"], {"A_J1": {"longest_red_s": 40, "mean_delay_s": 175, "longest_wait_s": 50, "long_waits_percent": 1.0},
+                                          "J2_J1": {"longest_red_s": 70}})
+        self.assertIn("175 (50)", road_table(rows))
+        self.assertNotIn("J2_J1", road_table(rows))                         # nobody enters there
 
     def test_interval_by_hand(self):
         self.assertEqual(mean_and_interval([4]), (4, None))
@@ -133,6 +169,10 @@ class SumoCheck(unittest.TestCase):
             document = json.loads((output / "comparison.json").read_text(encoding="utf-8"))
         self.assertEqual((document["seeds"], len(document["runs"]), len(document["summary"])), ([1001, 1002], 4, 2))
         self.assertIn("actuated", printed.getvalue())
+        for entry in document["runs"]:
+            self.assertEqual(sum(road["vehicles"] for road in entry["roads"].values()), entry["vehicles"])
+            self.assertEqual(len(entry["roads"]), 8)
+            self.assertTrue(5 < entry["longest_red_s"] <= 70)
         again = run_once(load_scenario("medium", seed=1001, duration=120))
         self.assertEqual(again, next(r for r in document["runs"] if (r["seed"], r["controller"]) == (1001, "fixed_time")))
 

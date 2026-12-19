@@ -1,4 +1,4 @@
-"""Run several controllers on exactly the same traffic and compare them (decision 0020).
+"""Run several controllers on exactly the same traffic and compare them (decisions 0020, 0021).
 
     python -m traffic_simulation.compare --output artifacts/comparison --workers 8
 
@@ -6,6 +6,10 @@ Every controller runs every seed. Test seeds are refused: the final comparison (
 them once. The delay of a vehicle is the time it lost compared with driving freely, plus the time it
 waited to enter the network. Vehicles that are still on their way at the end count too; otherwise a
 controller that lets fewer vehicles through would look better.
+
+An average can hide that one road pays for the others, so every comparison also shows, per road where
+vehicles enter, the delay, the longest wait and how many wait over 5 minutes, and for every road how long
+it was red while a vehicle waited (change 6).
 """
 from __future__ import annotations
 
@@ -20,15 +24,16 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 import xml.etree.ElementTree as ET
 
 from .backend import TraCIBackend
-from .controllers import CONTROLLERS, FixedTimeController
+from .controllers import FixedTimeController, all_controllers
 from .rundir import write_json_atomic
 from .runner import Runner
 from .scenario import Config, available_scenarios, load_scenario
 from .seeds import DEVELOPMENT, require_development, seeds, split_of
 from .spillback import SpillbackDetector
 
-FORMAT = "traffic-ai/comparison@1"
+FORMAT = "traffic-ai/comparison@2"
 REFERENCE = FixedTimeController.name
+LONG_WAIT_S = 300
 # 97.5% points of Student's t distribution, by degrees of freedom; 1.96 is close enough beyond 30.
 T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
        2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
@@ -36,16 +41,55 @@ T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.
 
 # ---------------------------------------------------------------- one run
 
-def trip_statistics(path: Path) -> dict[str, float]:
-    """From SUMO's own trip records; broken-down cars (incidents) are not traffic and left out."""
+def entry_roads(path: Path) -> dict[str, str]:
+    """Vehicle -> the road where it enters, from the run's route file."""
+    return {v.get("id"): v.find("route").get("edges").split()[0] for v in ET.parse(path).getroot().findall("vehicle")}
+
+
+class RedWatch:
+    """How long each road's lanes were red while a vehicle waited there, at most. For ``Runner.after_step``."""
+
+    def __init__(self, signal_lanes: Mapping[str, Sequence[str]]):
+        self._signal_lanes = signal_lanes
+        self._red_s: dict[str, float] = {}
+        self._last_s = 0.0
+        self.longest_s: dict[str, float] = {lane.rsplit("_", 1)[0]: 0.0 for lanes in signal_lanes.values() for lane in lanes}
+
+    def after_step(self, runner, data, signals, rows) -> None:
+        self.add_step(data["time"], {junction: signal.state for junction, signal in signals.items()},
+                      {lane: values["queue_length_vehicles"] for lane, values in data["lanes"].items()})
+
+    def add_step(self, time_s: float, states: Mapping[str, str], queues: Mapping[str, int]) -> None:
+        step_s, self._last_s = time_s - self._last_s, time_s
+        for junction, lanes in self._signal_lanes.items():
+            green = {lane for lane, character in zip(lanes, states[junction]) if character in "Gg"}
+            for lane in set(lanes):
+                before = self._red_s.get(lane, 0.0)
+                # From the moment the first vehicle stands there until green; yellow counts as red.
+                self._red_s[lane] = 0.0 if lane in green or not (before or queues[lane]) else before + step_s
+                road = lane.rsplit("_", 1)[0]
+                self.longest_s[road] = max(self.longest_s[road], self._red_s[lane])
+
+
+def trip_statistics(path: Path, roads: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """From SUMO's own trip records; broken-down cars (incidents) are not traffic and left out.
+    ``roads``: where each vehicle enters, for the figures per road."""
     trips = [t.attrib for t in ET.parse(path).getroot().findall("tripinfo") if not t.get("id").startswith("incident")]
     if not trips:
         raise ValueError(f"{path}: no vehicles")
     outside = [float(t["departDelay"]) for t in trips]
+    waits = [float(t["waitingTime"]) + delay for t, delay in zip(trips, outside)]
+    by_road: dict[str, list[tuple[float, float]]] = {}
+    for trip, delay, wait in zip(trips, outside, waits):
+        if roads is not None:
+            by_road.setdefault(roads[trip["id"]], []).append((float(trip["timeLoss"]) + delay, wait))
     return {"vehicles": len(trips), "finished": sum(float(t["arrival"]) >= 0 for t in trips),
             "mean_delay_s": sum(float(t["timeLoss"]) for t in trips) / len(trips) + sum(outside) / len(trips),
             "mean_stops": sum(float(t["waitingCount"]) for t in trips) / len(trips),
-            "longest_wait_s": max(float(t["waitingTime"]) + delay for t, delay in zip(trips, outside))}
+            "longest_wait_s": max(waits), "long_waits": sum(wait > LONG_WAIT_S for wait in waits),
+            "roads": {road: {"vehicles": len(own), "mean_delay_s": sum(delay for delay, _ in own) / len(own),
+                             "longest_wait_s": max(wait for _, wait in own), "long_waits": sum(wait > LONG_WAIT_S for _, wait in own)}
+                      for road, own in sorted(by_road.items())}}
 
 
 def run_once(config: Config, check_seeds=require_development) -> dict[str, Any]:
@@ -57,14 +101,17 @@ def run_once(config: Config, check_seeds=require_development) -> dict[str, Any]:
         try:
             runner.start()
             spillback = SpillbackDetector.from_backend(backend, config.step_length)
-            runner.after_step = spillback.after_step
+            red = RedWatch(backend.signal_lanes)
+            runner.after_step = lambda *step: (spillback.after_step(*step), red.after_step(*step))
             while runner.state == "running":
                 runner.step()
         finally:
             runner.stop()
         blocked = [event for event in spillback.document(runner.run_id)["events"] if event["upstream_kind"] == "signal"]
         return {"controller": config.controller.type, "settings": backend.metadata["controller_settings"], "seed": config.seed,
-                **trip_statistics(Path(directory) / "tripinfo.xml"), "spillbacks_between_junctions": len(blocked),
+                **trip_statistics(Path(directory) / "tripinfo.xml", entry_roads(Path(directory) / "demand.rou.xml")),
+                "longest_red_s": max(red.longest_s.values()), "longest_red_by_road_s": dict(sorted(red.longest_s.items())),
+                "spillbacks_between_junctions": len(blocked),
                 "teleports": runner.teleports, "collisions": runner.collisions}
 
 
@@ -97,6 +144,19 @@ def mean_and_interval(values: Sequence[float]) -> tuple[float, float | None]:
     return mean, (T95[n - 2] if n - 2 < len(T95) else 1.96) * deviation / math.sqrt(n)
 
 
+def _by_road(runs: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, float]]:
+    """Over all runs of one controller. Roads between junctions only have a longest red."""
+    result = {road: {"longest_red_s": max(run["longest_red_by_road_s"][road] for run in runs)} for road in runs[0]["longest_red_by_road_s"]}
+    for road in sorted({road for run in runs for road in run["roads"]}):
+        own = [run["roads"][road] for run in runs if road in run["roads"]]
+        vehicles = sum(r["vehicles"] for r in own)
+        result.setdefault(road, {}).update(
+            mean_delay_s=round(sum(r["mean_delay_s"] * r["vehicles"] for r in own) / vehicles, 1),
+            longest_wait_s=max(r["longest_wait_s"] for r in own),
+            long_waits_percent=round(100 * sum(r["long_waits"] for r in own) / vehicles, 1))
+    return result
+
+
 def summarize(runs: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """One row per controller, best first. Differences are between runs with the same seed, so the
     traffic is the same on both sides."""
@@ -120,6 +180,8 @@ def summarize(runs: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
                "mean_delay_interval_s": None if interval is None else round(interval, 2),
                "mean_stops": round(sum(run["mean_stops"] for run in own.values()) / len(own), 2),
                "longest_wait_s": max(run["longest_wait_s"] for run in own.values()),
+               "long_waits_percent": round(100 * sum(r["long_waits"] for r in own.values()) / sum(r["vehicles"] for r in own.values()), 1),
+               "longest_red_s": max(run["longest_red_s"] for run in own.values()), "roads": _by_road(list(own.values())),
                "finished_percent": round(100 * sum(r["finished"] for r in own.values()) / sum(r["vehicles"] for r in own.values()), 1),
                **{key: sum(run[key] for run in own.values()) for key in ("spillbacks_between_junctions", "teleports", "collisions")}}
         if reference is not None and name != REFERENCE:
@@ -132,14 +194,26 @@ def summarize(runs: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 
 def table(rows: list[Mapping[str, Any]]) -> str:
-    lines = [f"{'controller':14}{'delay':>9}{'vs fixed_time (95%)':>24}{'better on':>11}{'longest wait':>14}{'finished':>10}"
+    lines = [f"{'controller':14}{'delay':>9}{'vs fixed_time (95%)':>24}{'better on':>11}{'longest wait':>14}{'over 5 min':>12}{'longest red':>13}{'finished':>10}"
              f"{'spillbacks':>12}{'collisions':>12}{'teleports':>11}"]
     for row in rows:
         width = row.get("change_interval_s")
         change = "" if "change_to_fixed_time_s" not in row else f"{row['change_to_fixed_time_s']:+.1f} s" + (f" +- {width:.1f}" if width is not None else "")
         better = f"{row['better_than_fixed_time_on_seeds']}/{row['runs']}" if change else ""
         lines.append(f"{row['controller']:14}{row['mean_delay_s']:7.1f} s{change:>24}{better:>11}{row['longest_wait_s']:12.0f} s"
+                     f"{row['long_waits_percent']:11.1f}%{row['longest_red_s']:11.0f} s"
                      f"{row['finished_percent']:9.1f}%{row['spillbacks_between_junctions']:12}{row['collisions']:12}{row['teleports']:11}")
+    return "\n".join(lines)
+
+
+def road_table(rows: list[Mapping[str, Any]]) -> str:
+    """Per road where vehicles enter: average delay, and in brackets the longest wait."""
+    roads = [road for road, values in rows[0]["roads"].items() if "mean_delay_s" in values]
+    lines = ["Average delay (longest wait) in s, by the road where vehicles enter",
+             f"{'controller':14}" + "".join(f"{road:>14}" for road in roads)]
+    for row in rows:
+        cells = (f"{row['roads'][road]['mean_delay_s']:.0f} ({row['roads'][road]['longest_wait_s']:.0f})" for road in roads)
+        lines.append(f"{row['controller']:14}" + "".join(f"{cell:>14}" for cell in cells))
     return "\n".join(lines)
 
 
@@ -153,7 +227,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m traffic_simulation.compare", description="Compare controllers on the same traffic")
     parser.add_argument("--output", type=Path, required=True, help="New directory for comparison.json")
     parser.add_argument("--scenario", choices=available_scenarios(), default="varied")
-    parser.add_argument("--controllers", nargs="+", choices=sorted(CONTROLLERS), default=sorted(CONTROLLERS))
+    parser.add_argument("--controllers", nargs="+", choices=sorted(all_controllers()), default=sorted(all_controllers()))
     parser.add_argument("--seeds", type=int, nargs="+", help=f"Default: the tuning seeds. Only {' and '.join(DEVELOPMENT)} seeds")
     parser.add_argument("--duration", type=float, help="Default: the scenario's own duration")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
@@ -172,6 +246,8 @@ def main(argv=None) -> int:
         print(f"Comparison failed: {exc}", file=sys.stderr)
         return 1
     print(table(result["summary"]))
+    print()
+    print(road_table(result["summary"]))
     return 0
 
 

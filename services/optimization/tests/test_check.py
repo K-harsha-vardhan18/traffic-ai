@@ -9,15 +9,17 @@ import unittest
 
 import numpy as np
 
-from traffic_optimization import check as module, queueing, tracking
+from traffic_optimization import check as module, controller, planner, queueing, tracking
 from traffic_optimization.check import (
-    AHEAD_S, TEXTBOOK, VARIANTS, ExactRun, check, fit, main, predict_run, read_exact, scores)
-from traffic_optimization.queueing import PARAMETERS_FILE, LaneStart, load_parameters
+    AHEAD_S, TEXTBOOK, VARIANTS, ExactRun, cars_by_second_of_green, check, fit, main, measure_start, predict_run, read_exact, scores)
+from traffic_optimization.queueing import (
+    PARAMETERS_FILE, Lane, LaneStart, Movement, Network, Parameters, discharge, load_parameters)
 from traffic_optimization.tracking import load_rate_settings
 from traffic_simulation.backend import binary
 from traffic_simulation.collect import collect_run
 from traffic_simulation.scenario import load_scenario
 from traffic_simulation.seeds import HeldOutSeedError, seeds
+from traffic_simulation.sensors import LaneSensors, LaneSignal, SensorReport
 
 
 def write_run(directory, seed):
@@ -57,7 +59,11 @@ class NoTrueValues(unittest.TestCase):
         """Only check.py knows updates.jsonl; the model and the tracker do not even import a reader."""
         allowed = {queueing: {"__future__", "dataclasses", "json", "pathlib", "typing"},
                    tracking: {"__future__", "collections", "dataclasses", "json", "math", "pathlib", "typing",
-                              "traffic_simulation.sensors", "queueing"}}
+                              "traffic_simulation.sensors", "queueing"},
+                   planner: {"__future__", "dataclasses", "itertools", "math", "numpy", "typing", "traffic_simulation.baselines", "queueing"},
+                   controller: {"__future__", "functools", "json", "numpy", "pathlib", "typing", "traffic_forecasting.features",
+                                "traffic_forecasting.live", "traffic_forecasting.model", "traffic_simulation.baselines",
+                                "traffic_simulation.controllers", "planner", "queueing", "tracking"}}
         for file, names in allowed.items():
             source = Path(file.__file__).read_text(encoding="utf-8")
             found = set()
@@ -71,6 +77,35 @@ class NoTrueValues(unittest.TestCase):
                 self.assertNotIn(word, source)
         self.assertEqual({f for f in LaneStart.__dataclass_fields__},
                          {"vehicles", "queue", "recent_arrivals", "green_s", "left_since_green", "rate"})
+
+
+class StartOfGreen(unittest.TestCase):
+    """The start delay and the head start are found again in runs that were made with them."""
+    NETWORK = Network({"A": Lane("A", "J1", 280, 260, (Movement(0, 1.0, None),)),
+                       "B": Lane("B", "J1", 280, 260, (Movement(0, .7, None), Movement(1, .3, None)))})
+
+    def made_with(self, parameters, queue=20):
+        """One green of 40 s after 10 s of red, for both lanes."""
+        left = {name: [0] * 10 + discharge(lane, "Gg", 40, parameters) for name, lane in self.NETWORK.lanes.items()}
+        intervals = []
+        for end in range(5, 55, 5):
+            count = {name: SensorReport(sum(values[end - 5:end]), 0.0, None) for name, values in left.items()}
+            signal = LaneSignal("red", end) if end <= 10 else LaneSignal("green", end - 10)
+            intervals.append(({n: LaneSensors(stop=count[n], advance=count[n]) for n in left}, dict.fromkeys(left, signal), {}))
+        return ExactRun("a", 1001, "fixed_time", self.NETWORK, {"A": False, "B": True}, None, np.full((51, 2), queue),
+                        {"J1": ["rr"] * 10 + ["Gg"] * 40}, None, intervals, {})
+
+    def test_found_again(self):
+        for delay, head_start in ((1, 1.0), (2, 0.25), (3, 0.5), (0, 0.0)):
+            true = Parameters(start_delay_s=delay, head_start=head_start)
+            found = measure_start([self.made_with(true)], Parameters())
+            self.assertEqual((found.start_delay_s, found.head_start), (delay, head_start))
+
+    def test_only_greens_after_a_long_queue_count(self):
+        marks = cars_by_second_of_green([self.made_with(Parameters())] * 2)
+        self.assertEqual(set(marks), {("A", "Gg"), ("B", "Gg")})
+        self.assertEqual({seconds: len(cars) for seconds, cars in marks["A", "Gg"].items()}, dict.fromkeys((5, 10, 15, 20, 25, 30), 2))
+        self.assertEqual(cars_by_second_of_green([self.made_with(Parameters(), queue=11)]), {})
 
 
 class Scores(unittest.TestCase):

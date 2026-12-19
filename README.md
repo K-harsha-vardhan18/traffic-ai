@@ -1,11 +1,11 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-22, see CLAUDE.md Status): code-generated
+XGBoost and optimization. Implemented so far (plan steps 1-23, see CLAUDE.md Status): code-generated
 SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
-a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, and five
-controllers to compare with (fixed, Webster, reactive, Max-Pressure, SUMO's actuated). The predictive
-controller comes next.
+a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, a predictive
+controller that uses both, and five controllers to compare it with (fixed, Webster, reactive,
+Max-Pressure, SUMO's actuated). Coordination of neighbouring signals comes next.
 Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
 
 ## Quick start with Docker (recommended)
@@ -77,7 +77,7 @@ versions used in containers and CI. CLAUDE.md lists the full set of commands.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e "services/forecasting[model]" -e "services/optimization[check]" -e apps/api -e ".[dev]"
+.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e "services/forecasting[model]" -e services/optimization -e apps/api -e ".[dev]"
 # Run endpoints need PostgreSQL (DATABASE_URL, migrated) and SUMO; /healthz works without them.
 .venv/Scripts/python -m uvicorn traffic_api.main:app --host 127.0.0.1 --port 8000
 ```

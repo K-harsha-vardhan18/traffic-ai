@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 
 from . import demand as demand_model, vehicles as vehicle_model
 from .baselines import settings_of
-from .controllers import CONTROLLERS, ControllerConfig
+from .controllers import ControllerConfig, controller_class
 from .demand import Demand, DemandProfile, parse_profile
 from .network import NetworkSpec, route_choices
 
@@ -71,8 +71,7 @@ class Config:
         if not (self.time_to_teleport == -1 or _finite_positive(self.time_to_teleport)):
             raise ValueError("time_to_teleport must be -1 (disabled) or a positive number of seconds")
         c = self.controller
-        if c.type not in CONTROLLERS:
-            raise ValueError(f"controller type must be one of {sorted(CONTROLLERS)}")
+        controller_class(c.type)       # refuses unknown types
         if not all(_finite_positive(x) for x in (c.interval_s, c.min_green_s, c.max_green_s)):
             raise ValueError("controller interval_s, min_green_s and max_green_s must be positive")
         if c.min_green_s > c.max_green_s:

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from .backend import TraCIBackend
-from .controllers import CONTROLLERS
+from .controllers import all_controllers
 from .kpis import KpiCollector, kpi_validator
 from .live import LiveUpdates
 from .observations import validator
@@ -28,7 +28,7 @@ def main(argv=None):
     overrides.add_argument("--step-length", type=float)
     overrides.add_argument("--time-to-teleport", type=float,
                            help="SUMO teleport threshold in seconds; -1 disables teleports")
-    overrides.add_argument("--controller", choices=sorted(CONTROLLERS))
+    overrides.add_argument("--controller", choices=sorted(all_controllers()))
     parser.add_argument("--gui", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("artifacts/simulation"))
     parser.add_argument("--schema", type=Path)

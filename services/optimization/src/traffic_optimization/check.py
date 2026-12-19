@@ -26,7 +26,8 @@ from traffic_simulation.rundir import write_json_atomic
 from traffic_simulation.seeds import require_development, require_training, split_of
 from traffic_simulation.sensors import QueueEstimator
 
-from .queueing import PARAMETERS_FILE, PARAMETERS_FORMAT, Network, Parameters, QueueModel, load_parameters, per_second
+from .queueing import (
+    PARAMETERS_FILE, PARAMETERS_FORMAT, Network, Parameters, QueueModel, discharge, load_parameters, per_second)
 from .tracking import RateSettings, RoadTracker, load_rate_settings, yielding_lanes
 
 INTERVAL_S = 5
@@ -225,12 +226,17 @@ def table(document: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- fitting
 
 GRID: dict[str, Sequence[float]] = {
-    "drive_speed_mps": (9.0, 10.0, 11.0, 12.0, 13.0, 14.0), "start_delay_s": (0, 1, 2, 3),
+    "drive_speed_mps": (9.0, 10.0, 11.0, 12.0, 13.0, 14.0),
     "priority_rate": (0.34, 0.36, 0.38, 0.40, 0.42, 0.44, 0.46), "yielding_rate": (0.13, 0.15, 0.17, 0.19, 0.21, 0.23),
     "yellow_rate": (0.0, 0.1, 0.2, 0.3, 0.4, 0.5)}
 CROSSING = (1, 2, 3, 4, 5, 6, 7, 8)
 RATE_GRID: dict[str, Sequence[float]] = {
     "min_vehicles": (4, 8, 12, 16), "trust_after_s": (10.0, 20.0, 40.0, 80.0), "fade_s": (300.0, 600.0, 1200.0)}
+# How a green begins is measured directly (decision 0021): errors in the number of cars on the road hardly
+# show it, but an optimizer that expects too much of it switches too often.
+START_DELAYS, HEAD_STARTS = (0, 1, 2, 3), (0.0, 0.25, 0.5, 0.75, 1.0)
+LONG_QUEUE = 12                     # standing cars at the start of green: more than 30 s of green let through
+START_MARKS_S = (5, 10, 15, 20, 25, 30)
 _runs: list[ExactRun] = []          # in a worker process: the runs to fit on
 
 
@@ -251,6 +257,49 @@ def _loss_job(job) -> tuple[float, float]:
     return float((errors * weights).sum()), float(weights.sum())
 
 
+def cars_by_second_of_green(runs: Sequence[ExactRun]) -> dict[tuple[str, str], dict[int, list[int]]]:
+    """(lane, its signal state) -> seconds of green -> cars that had left by then, one number per green
+    that began with a long queue."""
+    found: dict[tuple[str, str], dict[int, list[int]]] = {}
+    for run in runs:
+        for i, (name, lane) in enumerate(run.network.lanes.items()):
+            left, seconds = 0, 0            # since this green began; 0 seconds: not a green to be counted
+            for k, (sensors, signals, _) in enumerate(run.intervals):
+                signal = signals[name]
+                if signal.signal != "green":
+                    seconds = 0
+                    continue
+                if signal.time_in_signal_s == INTERVAL_S and run.queue[k * INTERVAL_S, i] >= LONG_QUEUE:
+                    left, seconds = 0, INTERVAL_S
+                elif seconds:
+                    seconds += INTERVAL_S
+                if seconds:
+                    left += sensors[name].stop.vehicle_count
+                    if seconds in START_MARKS_S:
+                        state = run.states[lane.intersection_id][k * INTERVAL_S]
+                        found.setdefault((name, state), {}).setdefault(seconds, []).append(left)
+    return found
+
+
+def measure_start(runs: Sequence[ExactRun], parameters: Parameters) -> Parameters:
+    """The start delay from lanes with priority, then the head start from lanes with cars that give way."""
+    found, network = cars_by_second_of_green(runs), runs[0].network
+
+    def error(candidate: Parameters, yielding: bool) -> float:
+        total = count = 0.0
+        for (name, state), marks in found.items():
+            if runs[0].yielding[name] == yielding:
+                expected = np.cumsum(discharge(network.lanes[name], state, START_MARKS_S[-1], candidate))
+                for seconds, cars in marks.items():
+                    total += len(cars) * abs(sum(cars) / len(cars) - expected[seconds - 1])
+                    count += len(cars)
+        return total / count if count else 0.0
+
+    tried = [replace(parameters, start_delay_s=v) for v in START_DELAYS]
+    parameters = min(tried, key=lambda p: error(p, False))
+    return min((replace(parameters, head_start=v) for v in HEAD_STARTS), key=lambda p: error(p, True))
+
+
 def fit(runs: list[ExactRun], workers: int = 1, report: Callable[[str], None] = lambda line: None) -> tuple[Parameters, RateSettings]:
     """One value at a time, twice through the list, always keeping the best. Only training seeds."""
     if not runs:
@@ -267,6 +316,8 @@ def fit(runs: list[ExactRun], workers: int = 1, report: Callable[[str], None] = 
                 best = min(((loss(replace(parameters, **{name: v}), settings, "fixed_rates"), v) for v in values))
                 parameters = replace(parameters, **{name: best[1]})
                 report(f"{name} = {best[1]} ({best[0]:.4f})")
+            parameters = measure_start(runs, parameters)
+            report(f"start_delay_s = {parameters.start_delay_s}, head_start = {parameters.head_start}")
         for _ in range(2):
             for name, values in RATE_GRID.items():
                 best = min(((loss(parameters, replace(settings, **{name: v}), "alone"), v) for v in values))
