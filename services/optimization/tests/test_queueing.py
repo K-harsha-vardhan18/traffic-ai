@@ -8,7 +8,7 @@ from traffic_optimization.queueing import (
 
 # Round numbers, so that the expected values below can be worked out by hand.
 P = Parameters(drive_speed_mps=10, start_delay_s=2, priority_rate=0.5, yielding_rate=0.125, yellow_rate=0.25,
-               jam_spacing_m=10, crossing_s=3)
+               jam_spacing_m=10, blocking_spacing_m=10, crossing_s=3)
 
 
 def lane(name, junction, movements, length=100.0):
@@ -192,7 +192,7 @@ class Conservation(unittest.TestCase):
                     values, came, left = result.lanes[name], 0.0, 0.0
                     self.assertEqual({len(v) for v in (values.vehicles, values.waiting, values.outside, values.departures, values.arrivals)},
                                      {seconds + 1})
-                    room = max(start[name].vehicles, item.length_m / P.jam_spacing_m)
+                    room = max(start[name].vehicles, net.storage(name, P))
                     for t in range(seconds + 1):
                         came, left = came + values.arrivals[t], left + values.departures[t]
                         self.assertAlmostEqual(values.vehicles[t] + values.outside[t], start[name].vehicles + came - left, places=7)

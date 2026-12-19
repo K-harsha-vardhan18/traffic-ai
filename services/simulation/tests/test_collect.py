@@ -229,12 +229,15 @@ class SumoCheck(unittest.TestCase):
             config = load_scenario("medium", seed=1001, duration=60)
             collect_run(config, "fixed_time", plain)
             collect_run(config, "fixed_time", exact, exact=True)
-            self.assertEqual({p.name for p in exact.iterdir()} - {p.name for p in plain.iterdir()}, {"updates.jsonl"})
+            self.assertEqual({p.name for p in exact.iterdir()} - {p.name for p in plain.iterdir()}, {"updates.jsonl", "full_roads.json"})
             for name in ("metadata.json", "detectors.jsonl", "signals.jsonl", "summary.json"):      # the run is the same
                 self.assertEqual((plain / name).read_bytes(), (exact / name).read_bytes(), name)
             updates = [json.loads(line) for line in (exact / "updates.jsonl").read_text(encoding="utf-8").splitlines()]
+            full_roads = json.loads((exact / "full_roads.json").read_text(encoding="utf-8"))
         self.assertEqual([u["simulation_time_s"] for u in updates], list(range(1, 61)))
         self.assertGreater(max(lane["queue_length_vehicles"] for lane in updates[-1]["lanes"]), 0)
+        self.assertEqual(set(full_roads["cars_when_full"]), {lane["lane_id"] for lane in updates[-1]["lanes"]})
+        self.assertEqual(full_roads["format"], "traffic-ai/full-roads@1")
 
     def test_cli_writes_signals_jsonl(self):
         from traffic_simulation.__main__ import main as simulate

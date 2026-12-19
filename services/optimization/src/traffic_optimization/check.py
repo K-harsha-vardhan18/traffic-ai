@@ -4,7 +4,7 @@
     python -m traffic_optimization.check --runs artifacts/queue-runs --output artifacts/queue-check --fit
 
 Without ``--fit`` it scores the committed parameters. This is the only code of this module that reads
-true vehicle numbers (updates.jsonl): offline, to measure the model. Test seeds are refused.
+true vehicle numbers (updates.jsonl, full_roads.json): offline, to measure the model. Test seeds are refused.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import numpy as np
 from traffic_forecasting.dataset import read_run
 from traffic_forecasting.features import FeatureBuilder
 from traffic_forecasting.model import DEFAULT_VERSION as ARRIVAL_MODEL, HORIZONS_S as FORECAST_HORIZONS_S, ArrivalModel, load as load_arrival_model
+from traffic_simulation.fullroads import FORMAT as FULL_ROADS_FORMAT
 from traffic_simulation.rundir import write_json_atomic
 from traffic_simulation.seeds import require_development, require_training, split_of
 from traffic_simulation.sensors import QueueEstimator
@@ -54,6 +55,7 @@ class ExactRun:
     arrivals: np.ndarray                # cars per second at the advance sensor, second x lane; row 0 is second 1
     intervals: list                     # per interval: (sensor reports, lane signals, queue estimates)
     forecasts: dict[int, dict[str, list[float]]]     # time -> lane -> expected arrivals per second
+    cars_when_full: dict[str, list[int]]                # lane -> cars on it whenever it became full
 
     @property
     def seconds(self) -> int:
@@ -80,6 +82,9 @@ def read_exact(directory: Path, forecaster: ArrivalModel | None = None, check_se
                 states[intersection["intersection_id"]].append(intersection["signal_state"])
     if any(len(s) != seconds for s in states.values()):
         raise ValueError(f"{directory}: updates.jsonl is incomplete")
+    full_roads = json.loads((directory / "full_roads.json").read_text(encoding="utf-8"))
+    if full_roads["format"] != FULL_ROADS_FORMAT or set(full_roads["cars_when_full"]) != set(lanes):
+        raise ValueError(f"{directory}: full_roads.json is from another version or another network")
 
     builder, estimators = FeatureBuilder(run.lane_facts), {lane: QueueEstimator(network.lanes[lane].distance_m) for lane in lanes}
     arrivals, intervals, forecasts = [], [], {}
@@ -92,7 +97,7 @@ def read_exact(directory: Path, forecaster: ArrivalModel | None = None, check_se
             expected = forecaster.predict(builder.features()).expected
             forecasts[round(time_s)] = {lane: per_second(expected[i], FORECAST_HORIZONS_S) for i, lane in enumerate(builder.lanes)}
     return ExactRun(directory.name, run.seed, run.controller, network, yielding_lanes(network, metadata["signals"]),
-                    vehicles, queue, states, np.array(arrivals), intervals, forecasts)
+                    vehicles, queue, states, np.array(arrivals), intervals, forecasts, full_roads["cars_when_full"])
 
 
 # ---------------------------------------------------------------- predicting a recorded run
@@ -300,17 +305,30 @@ def measure_start(runs: Sequence[ExactRun], parameters: Parameters) -> Parameter
     return min((replace(parameters, head_start=v) for v in HEAD_STARTS), key=lambda p: error(p, True))
 
 
+def blocking_spacing(runs: Sequence[ExactRun]) -> float:
+    """Road per car on a road between junctions at the moment its queue reaches its start (decision 0022):
+    the average over all such moments, to 0.1 m."""
+    network = runs[0].network
+    spacings = [network.lanes[lane].length_m / cars for run in runs for lane, counts in run.cars_when_full.items()
+                if network.feeders(lane) for cars in counts if cars > 0]
+    if not spacings:
+        raise ValueError("no road between junctions was ever full")
+    return round(float(np.mean(spacings)), 1)
+
+
 def fit(runs: list[ExactRun], workers: int = 1, report: Callable[[str], None] = lambda line: None) -> tuple[Parameters, RateSettings]:
     """One value at a time, twice through the list, always keeping the best. Only training seeds."""
     if not runs:
         raise ValueError("no runs to fit on")
     require_training([run.seed for run in runs])
+    blocking = blocking_spacing(runs)
+    report(f"blocking_spacing_m = {blocking}")
     with ProcessPoolExecutor(workers, initializer=_keep, initargs=(runs,)) as pool:
         def loss(parameters: Parameters, settings: RateSettings, variant: str) -> float:
             parts = list(pool.map(_loss_job, [(i, parameters, settings, variant) for i in range(len(runs))]))
             return sum(error for error, _ in parts) / sum(weight for _, weight in parts)
 
-        parameters, settings = Parameters(), RateSettings()
+        parameters, settings = Parameters(blocking_spacing_m=blocking), RateSettings()
         for _ in range(2):
             for name, values in GRID.items():       # starting values: without what a run teaches later
                 best = min(((loss(replace(parameters, **{name: v}), settings, "fixed_rates"), v) for v in values))

@@ -123,6 +123,10 @@ total) and refuses test seeds. `random_green` draws the length of every green ph
 the seed; it exists only here and cannot be chosen for other runs (decision 0016). The next step is
 in `services/forecasting/README.md`.
 
+`--exact` also keeps updates.jsonl (true numbers of cars) and full_roads.json (how many cars were on a lane
+whenever its queue reached its start, decision 0022), only for checking the queueing model
+(`services/optimization/README.md`).
+
 `--exact` also keeps `updates.jsonl`, with the true cars and queues of every second. It is only for
 checking the queueing model against SUMO (`services/optimization/README.md`, decision 0019).
 
@@ -181,7 +185,9 @@ comparisons; the Runs page offers it from plan step 25. It refuses test seeds un
 
 `compare` also takes `--scenario`, `--controllers`, `--seeds` and `--duration`. It prints the average delay
 per car, the difference to `fixed_time` with a 95% interval, the longest wait, the share of cars that wait
-over 5 minutes, the longest red while a car waited, spillbacks, collisions and teleports. A second table has
+over 5 minutes, the longest red while a car waited, spillbacks, green into a full road (lane-seconds per hour
+in which a lane had green and a waiting car while a road behind its junction was full, decision 0022,
+`traffic_simulation.fullroads`), collisions and teleports. A second table has
 the delay and the longest wait per road where cars enter, so that nobody's gain hides somebody's loss
 (change 6). Everything is also in `comparison.json`. Delay is time lost compared with driving freely, plus the time
 spent waiting to enter; cars still on their way at the end count too. Test seeds are refused: the final

@@ -1,4 +1,4 @@
-"""The predictive controller (decision 0021, plan step 23): what it knows, and real SUMO runs."""
+"""The predictive controller (decisions 0021 and 0022, plan steps 23 and 24): what it knows, and real SUMO runs."""
 from dataclasses import replace
 import importlib.util
 from pathlib import Path
@@ -14,6 +14,7 @@ from traffic_simulation import scenario as scenario_module
 from traffic_simulation.backend import TraCIBackend, binary
 from traffic_simulation.baselines import settings_of
 from traffic_simulation.compare import RedWatch
+from traffic_simulation.fullroads import FullRoads
 from traffic_simulation.controllers import (
     CONTROLLERS, ControllerConfig, NetworkInfo, SignalState, Snapshot, all_controllers, create_controller, validate_commands)
 from traffic_simulation.network import NetworkSpec
@@ -182,7 +183,8 @@ class SumoCheck(unittest.TestCase):
             self.skipTest("Install simulation dependencies")
 
     def simulate(self, config, backend_type=TraCIBackend):
-        """(signal states per second and junction, longest red with a waiting car per road, runner)"""
+        """(signal states per second and junction, longest red with a waiting car per road, runner); the runner's
+        ``full_roads`` has the green given into full roads."""
         with tempfile.TemporaryDirectory() as directory:
             states, red = [], []
             runner = Runner(config, backend_type(directory), lambda row: None)
@@ -190,10 +192,12 @@ class SumoCheck(unittest.TestCase):
             def after_step(runner, data, signals, rows):
                 states.append({junction: signal.state for junction, signal in signals.items()})
                 red[0].after_step(runner, data, signals, rows)
+                runner.full_roads.after_step(runner, data, signals, rows)
             runner.after_step = after_step
             try:
                 runner.start()
                 red.append(RedWatch(runner.backend.signal_lanes))
+                runner.full_roads = FullRoads.from_backend(runner.backend, config.step_length)
                 while runner.state == "running":
                     runner.step()
             finally:
@@ -249,6 +253,14 @@ class SumoCheck(unittest.TestCase):
         first = self.simulate(config)[0]
         self.assertEqual(first, self.simulate(config)[0])
         self.assertEqual(first, self.simulate(config, ScrambledBackend)[0])
+
+    def test_no_green_into_full_roads(self):
+        """Decision 0022, in SUMO: on ``high`` the roads between the junctions fill up."""
+        given = {}
+        for name in ("fixed_time", "predictive"):
+            given[name] = self.simulate(load_scenario("high", seed=1001, duration=400, controller_type=name))[2].full_roads.green_into_full_s
+        self.assertGreater(given["fixed_time"], 60)
+        self.assertLess(given["predictive"], given["fixed_time"] / 4)        # 19 s against 92 s
 
     def test_the_red_limit_for_one_busy_and_one_quiet_road(self):
         """Change 6, in SUMO: greens may last 300 s here, so a quiet road could wait that long."""

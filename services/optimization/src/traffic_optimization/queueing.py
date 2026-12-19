@@ -6,7 +6,8 @@
 It moves forward in steps of 1 s. Numbers of cars are expected values, so they may be fractions.
 For every incoming lane, cars arrive at the ``advance`` sensor, drive to the back of the queue, and
 leave on green at the lane's rate. A road holds a limited number of cars; when the road behind the
-junction is full, nobody enters it and the cars behind wait.
+junction is full, nobody enters it and the cars behind wait. A road between junctions is full with fewer
+cars than standing cars would need, because its front moves off before its back stands (decision 0022).
 
 The model knows nothing about SUMO and never reads true values: it gets what sensors, forecasts and
 fixed road facts provide.
@@ -38,10 +39,12 @@ class Parameters:
     head_start: float = 1.0
     yellow_rate: float = 0.15           # cars per second of yellow
     jam_spacing_m: float = 7.5          # road used per standing car (decision 0013)
+    # Road per car on a road between junctions at the moment it is full (decision 0022). Measured, not fitted.
+    blocking_spacing_m: float = 7.5
     crossing_s: int = 4                 # from a stop line to the next road's advance sensor
 
     def __post_init__(self):
-        for name in ("drive_speed_mps", "priority_rate", "yielding_rate", "jam_spacing_m"):
+        for name in ("drive_speed_mps", "priority_rate", "yielding_rate", "jam_spacing_m", "blocking_spacing_m"):
             if not getattr(self, name) > 0:
                 raise ValueError(f"{name} must be positive")
         if not 0 <= self.head_start <= 1:
@@ -105,6 +108,12 @@ class Network:
 
     def feeders(self, lane_id: str) -> list[str]:
         return sorted(lane.id for lane in self.lanes.values() if any(m.exit_lane == lane_id and m.share for m in lane.movements))
+
+    def storage(self, lane_id: str, parameters: Parameters) -> float:
+        """Cars on the lane when it is full. Cars that do not fit on a road from outside wait outside, and
+        the model counts them too; a full road between junctions holds up the junction before it."""
+        lane = self.lanes[lane_id]
+        return lane.length_m / (parameters.blocking_spacing_m if self.feeders(lane_id) else parameters.jam_spacing_m)
 
 
 @dataclass(frozen=True)
@@ -178,10 +187,10 @@ def _signals(phases: Sequence[tuple[str, float]], seconds: int, name: str) -> li
 class _LaneRun:
     """One lane during one prediction."""
 
-    def __init__(self, lane: Lane, start: LaneStart, parameters: Parameters):
+    def __init__(self, lane: Lane, start: LaneStart, parameters: Parameters, storage: float):
         self.lane, self.p = lane, parameters
         self.movements = [m for m in lane.movements if m.share > 0]
-        self.storage = lane.length_m / parameters.jam_spacing_m
+        self.storage = storage
         self.vehicles, self.left, self.outside = float(start.vehicles), 0.0, 0.0
         # entered[k]: cars that had entered by second k - offset, counting those on the lane at the
         # start, so that a car leaves the lane when ``left`` passes its number.
@@ -248,7 +257,7 @@ class _LaneRun:
 
 def discharge(lane: Lane, state: str, seconds: int, parameters: Parameters) -> list[float]:
     """Cars that leave an endless queue in each second of a green that starts now."""
-    run = _LaneRun(lane, LaneStart(1e9, 1e9), parameters)
+    run = _LaneRun(lane, LaneStart(1e9, 1e9), parameters, 2e9)
     result = []
     for _ in range(seconds):
         result.append(run.capacity(state))
@@ -281,7 +290,7 @@ class QueueModel:
             if len(values) < seconds or any(value < 0 for value in values):
                 raise ValueError(f"{lane}: arrivals must be 0 or more and cover {seconds} s")
 
-        runs = {name: _LaneRun(lane, start[name], p) for name, lane in network.lanes.items()}
+        runs = {name: _LaneRun(lane, start[name], p, network.storage(name, p)) for name, lane in network.lanes.items()}
         result = {name: LanePrediction([run.vehicles], [run.waiting], [0.0], [0.0], [0.0]) for name, run in runs.items()}
         # Cars between two roads: they arrive ``crossing_s`` after they left, at least one second.
         hop = max(1, p.crossing_s)

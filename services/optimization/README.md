@@ -2,7 +2,8 @@
 
 Owner: Optimization. The queueing model (step 21, decision 0019) answers "if the signals follow this
 plan, how many cars will be on each road?" The predictive controller (step 23, decision 0021) asks it
-about 200 plans per junction every 5 s and uses the one with the least waiting.
+about 200 plans per junction every 5 s and uses the one with the least waiting. Since step 24 (decision
+0022) it knows when a road between junctions is full, so it does not give green into it.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -c constraints.txt -e services/simulation -e "services/forecasting[model]" -e services/optimization
@@ -30,7 +31,9 @@ car is not red for more than `longest_red_s` (120 s). If that is impossible, the
 is used. Waiting on a road counts more, the longer its first car has been there (`long_wait_weight`).
 
 Forecasts exist only for the network that the arrival model was trained on. On other networks, and in the
-first minute, the average of the last minute is used. Test seeds are refused until plan step 28.
+first minute, the average of the last minute is used. The forecast is used for every road, also for roads
+between junctions: it predicted their arrivals better than the model's own plans for the neighbours
+(decision 0022). Test seeds are refused until plan step 28.
 
 ## The queueing model
 
@@ -48,13 +51,19 @@ prediction.delay_s                                  # car-seconds spent waiting,
 ```
 
 `arrivals` are cars per second at each lane's `advance` sensor; `per_second` makes them from a forecast.
-A lane between junctions that is left out gets the cars that the model itself sends there.
+A lane between junctions that is left out gets the cars that the model itself sends there (in `PlanModel`:
+a column of NaN).
+
+A road between junctions is full with fewer cars than standing cars would need (`blocking_spacing_m`, about
+12 m per car instead of 7.5 m): when its queue reaches its start, the cars at its front are already moving
+off. Cars keep squeezing in after that as the queue closes up, which the model leaves out (decision 0022).
 
 - **queueing.py**: the model. Pure Python, 1 s steps, any number of lanes and phases, limited road length.
 - **tracking.py**: the start of a prediction, and how fast each lane really empties. Sensors only.
 - **check.py**: fits the values on training seeds and scores them against SUMO on tuning seeds. The only
   code here that reads true values, and only offline. Test seeds are refused. How a green begins
-  (`start_delay_s`, `head_start`) is measured directly, from the cars that left after 5, 10, ... 30 s.
+  (`start_delay_s`, `head_start`) is measured directly, from the cars that left after 5, 10, ... 30 s;
+  `blocking_spacing_m` too, from the cars on a road whenever its queue reached its start (full_roads.json).
 - **parameters.json**: the fitted values, the seeds they come from, and every score.
 
 ## Check it against SUMO
@@ -72,8 +81,13 @@ Average error in cars on the road, on lanes with a queue of 8 or more, ten tunin
 | --- | --- | --- | --- | --- |
 | Nothing changes | 1.78 | 3.07 | 3.62 | 3.50 |
 | Textbook values | 1.94 | 3.70 | 5.04 | 6.08 |
-| Model alone (real start and arrivals) | 0.95 | 1.51 | 1.93 | 2.19 |
-| As an optimizer gets it (sensors and forecasts) | 1.47 | 2.05 | 2.36 | 2.56 |
+| Model alone (real start and arrivals) | 1.06 | 1.74 | 2.26 | 2.64 |
+| As an optimizer gets it (sensors and forecasts) | 1.62 | 2.33 | 2.79 | 3.14 |
 
-Known weak spots: queues behind an incident, standing queues (the model also counts creeping cars), and
-`medium` and `high`, where the forecast expects too few cars. Details are in decision 0019.
+Up to step 23, with room for 38 cars on a road between junctions, the model alone was off by 2.19 cars at
+60 s and as an optimizer gets it by 2.56. Full roads at 24 cars make the junction before them wait too soon:
+in SUMO cars still squeeze in. The controller is better for it all the same (decision 0022).
+
+Known weak spots: queues behind an incident, standing queues (the model also counts creeping cars),
+roads that keep filling after their queue reached their start, and `medium` and `high`, where the forecast
+expects too few cars. Details are in decisions 0019 and 0022.
