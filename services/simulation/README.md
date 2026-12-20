@@ -171,8 +171,13 @@ only the green length) is not supported yet; it needs explicit transition valida
 
 Other packages can add controllers without this package depending on them: they name the class under the
 entry point `traffic_simulation.controllers` in their pyproject.toml. `services/optimization` adds
-`predictive` this way (decision 0021). It can be used on the command line, in scenario files and in
-comparisons; the Runs page offers it from plan step 25. It refuses test seeds until the final comparison.
+`predictive` this way (decision 0021). It can be used on the command line, in scenario files, in
+comparisons and on the Runs page, which offers every installed controller (decision 0023). It refuses test
+seeds until the final comparison; the API answers 422 when such a run is created.
+
+A controller may say what it did in its run (`Controller.report()`): the command line and the API write it
+to controller.json. `predictive` reports its decisions, the ones that failed and fell back to the signal
+programs, which forecast it used, and how long its decisions took.
 
 ## Compare controllers
 
@@ -187,7 +192,7 @@ comparisons; the Runs page offers it from plan step 25. It refuses test seeds un
 per car, the difference to `fixed_time` with a 95% interval, the longest wait, the share of cars that wait
 over 5 minutes, the longest red while a car waited, spillbacks, green into a full road (lane-seconds per hour
 in which a lane had green and a waiting car while a road behind its junction was full, decision 0022,
-`traffic_simulation.fullroads`), collisions and teleports. A second table has
+`traffic_simulation.fullroads`), fallbacks (decisions that failed, decision 0023), collisions and teleports. A second table has
 the delay and the longest wait per road where cars enter, so that nobody's gain hides somebody's loss
 (change 6). Everything is also in `comparison.json`. Delay is time lost compared with driving freely, plus the time
 spent waiting to enter; cars still on their way at the end count too. Test seeds are refused: the final
@@ -263,6 +268,8 @@ even if vehicles remain queued.
   start/end time, peak occupancy and blocked seconds. An event starts when the queue fills
   90% of the lane and ends below 80%; it counts if it lasts at least 5 s. API runs write it
   too. It is a run artifact, not a shared contract.
+- controller.json: what the controller says about its run, if it says anything (decision 0023); `predictive`
+  does. Written by the command line and the API; a run artifact, not a shared contract.
 - updates.jsonl: one `SimulationUpdate` 1.0.0 per step (plus status changes), the same
   messages the API's live WebSocket sends (decision 0007): signal phase/state/timings per
   intersection, lane values equal to that step's observations, and run totals. Built in

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "traffic-api"
 version = "0.2.0"
 requires-python = ">=3.11"
-# traffic-simulation, traffic-ingestion and traffic-forecasting are the local packages in services/;
+# traffic-simulation, traffic-ingestion, traffic-forecasting and traffic-optimization are the local packages in services/;
 # install them in the same pip command (see README).
 dependencies = [
     "fastapi>=0.115,<1",
@@ -14,6 +14,7 @@ dependencies = [
     "traffic-simulation",
     "traffic-ingestion",
     "traffic-forecasting[model]",
+    "traffic-optimization",         # the predictive controller on the Runs page (decision 0023)
 ]
 
 [tool.setuptools.packages.find]

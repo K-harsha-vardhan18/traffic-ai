@@ -99,6 +99,10 @@ def main(argv=None):
                     document = spillback.document(runner.run_id)
                     check_spillback(document)
                     write_json_atomic(directory / "spillback.json", document)
+                # What the controller says about its run (decision 0023).
+                said = runner.controller.report() if runner is not None else None
+                if said is not None:
+                    write_json_atomic(directory / "controller.json", said)
             finally:
                 if runner is not None:
                     write_json_atomic(directory / "summary.json", runner.summary())

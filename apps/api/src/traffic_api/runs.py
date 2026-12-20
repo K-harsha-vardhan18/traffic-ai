@@ -36,7 +36,7 @@ from traffic_ingestion.errors import (
 from traffic_ingestion.follow import follow_run
 from traffic_ingestion.repository import get_run, list_runs, register_run, store_run_metadata, update_run_status
 from traffic_ingestion.validation import validate_run
-from traffic_simulation.controllers import controller_catalog
+from traffic_simulation.controllers import controller_catalog, refuses_seed
 from traffic_simulation.kpis import KpiCollector, kpi_validator
 from traffic_simulation.live import LiveUpdates
 from traffic_simulation.observations import validator
@@ -88,6 +88,10 @@ def config_for(run: dict[str, Any]) -> Config:
         raise InvalidPayload(str(exc)) from exc
     if config.gui:
         raise InvalidPayload("scenarios with gui: true cannot run in the API")
+    # Refused when the run is created, not when it starts (change 3, decision 0023).
+    refused = refuses_seed(config.controller.type, config.seed)
+    if refused:
+        raise InvalidPayload(refused)
     return config
 
 
@@ -312,6 +316,14 @@ class ManagedRun:
                 write_json_atomic(self.directory / "spillback.json", document)
         except Exception:
             log.exception("run %s: could not write spillback.json", self.run_id)
+        try:
+            # What the controller says about its run (decision 0023).
+            with self.step_lock:
+                said = self.runner.controller.report()
+            if said is not None:
+                write_json_atomic(self.directory / "controller.json", said)
+        except Exception:
+            log.exception("run %s: could not write controller.json", self.run_id)
         try:
             if self.forecaster is not None:
                 document = self.forecast_report()

@@ -23,6 +23,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from .network import NetworkSpec
+from .seeds import split_of
 from .sensors import Detector, LaneSensors, LaneSignal, QueueEstimate
 
 
@@ -124,6 +125,11 @@ class Controller(ABC):
     def decide(self, snapshot: Snapshot) -> list[GreenDurationCommand]:
         """Return commands for this decision point; an empty list keeps the plan."""
 
+    def report(self) -> dict | None:
+        """What the controller says about its run (decision 0023), written to ``controller.json``; JSON
+        values only. None: nothing to say."""
+        return None
+
 
 CONTROLLERS: dict[str, type[Controller]] = {}
 
@@ -202,10 +208,17 @@ def validate_commands(commands, snapshot: Snapshot, config: ControllerConfig) ->
 
 
 def controller_catalog() -> list[dict]:
-    """Controllers for the browser's run form (ScenarioCatalog, decision 0008): those of this package.
-    The predictive one joins them in plan step 25."""
+    """Controllers for the browser's run form (ScenarioCatalog, decision 0008): every installed one,
+    those of other packages included (decision 0023)."""
     return [{"controller_type": name, "description": (cls.__doc__ or name).strip().splitlines()[0]}
-            for name, cls in sorted(CONTROLLERS.items())]
+            for name, cls in sorted(all_controllers().items())]
+
+
+def refuses_seed(name: str, seed: int) -> str | None:
+    """Why a controller may not run this seed before the final comparison (change 3), or None."""
+    if split_of(seed) == "test" and not controller_class(name).may_run_test_seeds:
+        return f"seed {seed} is a test seed: {name} may not run it before the final comparison"
+    return None
 
 
 from . import baselines  # noqa: E402,F401  registers the other controllers; needs the classes above

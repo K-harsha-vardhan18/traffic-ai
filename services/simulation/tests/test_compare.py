@@ -22,7 +22,7 @@ def run(controller, seed, delay, vehicles=100, **other):
     return {"controller": controller, "seed": seed, "mean_delay_s": delay, "vehicles": vehicles, "finished": 90, "mean_stops": 2.0,
             "longest_wait_s": 50.0, "long_waits": 2, "longest_red_s": 40.0, "longest_red_by_road_s": {"A_J1": 40.0, "J2_J1": 30.0},
             "roads": {"A_J1": {"vehicles": vehicles, "mean_delay_s": delay, "longest_wait_s": 50.0, "long_waits": 2}}, "spillbacks_between_junctions": 1,
-            "green_into_full_road_s": 30.0, "simulated_s": 3600.0, "teleports": 0, "collisions": 0} | other
+            "green_into_full_road_s": 30.0, "simulated_s": 3600.0, "controller_fallbacks": 0, "teleports": 0, "collisions": 0} | other
 
 
 class Statistics(unittest.TestCase):
@@ -82,6 +82,13 @@ class Statistics(unittest.TestCase):
         # (50 + 30) lane-seconds in 4200 s
         self.assertEqual({row["controller"]: row["green_into_full_road_per_hour_s"] for row in rows}, {"fixed_time": 68.6, "webster": 0.0})
         self.assertIn("full-road green", table(rows))
+
+    def test_fallbacks_are_added_up(self):
+        """Decision 0023: decisions that failed and left the signals on their own program."""
+        rows = summarize([run("fixed_time", 1, 100), run("fixed_time", 2, 100),
+                          run("predictive", 1, 90, controller_fallbacks=3), run("predictive", 2, 90, controller_fallbacks=1)])
+        self.assertEqual({row["controller"]: row["controller_fallbacks"] for row in rows}, {"fixed_time": 0, "predictive": 4})
+        self.assertIn("fallbacks", table(rows))
 
     def test_interval_by_hand(self):
         self.assertEqual(mean_and_interval([4]), (4, None))

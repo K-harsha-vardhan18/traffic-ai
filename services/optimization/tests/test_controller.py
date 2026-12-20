@@ -1,6 +1,8 @@
-"""The predictive controller (decisions 0021 and 0022, plan steps 23 and 24): what it knows, and real SUMO runs."""
+"""The predictive controller (decisions 0021-0023, plan steps 23-25): what it knows, that it never stops a run,
+and real SUMO runs."""
 from dataclasses import replace
 import importlib.util
+import json
 from pathlib import Path
 import random
 import tempfile
@@ -9,7 +11,10 @@ from unittest import mock
 
 import numpy as np
 
-from traffic_optimization.controller import PredictiveController
+from traffic_optimization import controller as controller_module
+from traffic_optimization.controller import ERRORS_KEPT, PredictiveController
+from traffic_optimization.planner import Planner
+from traffic_simulation.__main__ import main as simulate_main
 from traffic_simulation import scenario as scenario_module
 from traffic_simulation.backend import TraCIBackend, binary
 from traffic_simulation.baselines import settings_of
@@ -70,8 +75,9 @@ class Registration(unittest.TestCase):
             item.reset(NETWORK)
         item = controller()
         item.decide(snapshot(5))
-        with self.assertRaises(ValueError):
-            item.decide(snapshot(15))                                   # the report of 10 s is missing
+        self.assertEqual(item.decide(snapshot(15)), [])                 # the report of 10 s is missing
+        self.assertEqual(item.fallbacks, 1)
+        self.assertIn("ValueError", item.errors[0]["error"])
 
     def test_test_seeds_are_refused(self):
         config = load_scenario("varied", seed=9001, controller_type="predictive")
@@ -145,6 +151,56 @@ class WhatItKnows(unittest.TestCase):
             shown = snapshot(5.0 * k, (0, 2), vehicles=(0, 2 * k), spent=5.0 * k)
             commands = validate_commands(item.decide(shown), shown, item.config)
         self.assertEqual([(c.intersection_id, c.remaining_s) for c in commands], [("J1", 0)])
+
+
+class NeverStops(unittest.TestCase):
+    """Decision 0023: a failed decision leaves the signals on their own program, and the run goes on."""
+
+    def test_a_failing_planner_gives_no_command(self):
+        item, real = controller(), None
+        real = item.planner.decide
+        item.planner.decide = mock.Mock(side_effect=RuntimeError("boom"))
+        for k in range(1, ERRORS_KEPT + 4):
+            self.assertEqual(item.decide(snapshot(5.0 * k, (0, 2), vehicles=(0, 2 * k))), [])
+        report = item.report()
+        self.assertEqual((report["decisions"], report["fallbacks"], len(report["first_errors"])), (ERRORS_KEPT + 3, ERRORS_KEPT + 3, ERRORS_KEPT))
+        self.assertEqual(report["first_errors"][0], {"time_s": 5.0, "error": "RuntimeError: boom"})
+        item.planner.decide = real                                       # the next decision tries again
+        k = ERRORS_KEPT + 4
+        self.assertEqual([c.intersection_id for c in item.decide(snapshot(5.0 * k, (0, 2), vehicles=(0, 2 * k)))], ["J1"])
+        self.assertEqual(item.fallbacks, ERRORS_KEPT + 3)
+
+    def test_a_command_outside_the_limits_is_not_given(self):
+        item = controller()
+        item.planner.decide = lambda time_s, signals, situation: {"J1": 500.0}
+        self.assertEqual(item.decide(snapshot(5)), [])
+        self.assertIn("outside", item.errors[0]["error"])
+
+    def test_without_the_forecast_model_the_last_minute_is_used(self):
+        with mock.patch.object(controller_module, "load_arrival_model", side_effect=OSError("no such file")):
+            item = controller()
+        self.assertIsNone(item.forecaster)
+        self.assertEqual(item.report()["forecast"],
+                         {"model_version": None, "instead": "last_minute", "reason": "the forecast model could not be loaded: OSError: no such file"})
+        for k in range(1, 15):
+            item.decide(snapshot(5.0 * k, (1, 0)))
+        self.assertEqual(item.fallbacks, 0)
+        self.assertTrue(np.allclose(item.arrivals()[0], [1 / 5, 0]))
+
+    def test_the_report(self):
+        self.assertIsNone(create_controller(ControllerConfig("predictive", settings=SETTINGS)).report())     # never started
+        item = controller()
+        self.assertEqual(item.report()["decision_ms"], None)
+        for k in range(1, 4):
+            item.decide(snapshot(5.0 * k))
+        report = item.report()
+        self.assertEqual((report["controller"], report["settings"], report["decisions"], report["fallbacks"], report["first_errors"]),
+                         ("predictive", SETTINGS, 3, 0, []))
+        self.assertEqual(report["forecast"], {"model_version": "arrivals-1", "instead": None, "reason": None})
+        self.assertEqual(set(report["decision_ms"]), {"mean", "p99", "longest"})
+        self.assertEqual(json.loads(json.dumps(report, allow_nan=False)), report)
+        other = controller(replace(NETWORK, spec=NetworkSpec(id="other", rows=3, columns=4))).report()["forecast"]
+        self.assertEqual((other["instead"], other["reason"]), ("last_minute", "model arrivals-1 was not trained on this road network"))
 
 
 class ScrambledBackend(TraCIBackend):
@@ -261,6 +317,31 @@ class SumoCheck(unittest.TestCase):
             given[name] = self.simulate(load_scenario("high", seed=1001, duration=400, controller_type=name))[2].full_roads.green_into_full_s
         self.assertGreater(given["fixed_time"], 60)
         self.assertLess(given["predictive"], given["fixed_time"] / 4)        # 19 s against 92 s
+
+    def test_a_run_survives_failed_decisions(self):
+        """Decision 0023, in SUMO: from 50 s to 100 s every decision fails, and the signals keep their program."""
+        real = Planner.decide
+
+        def failing(planner, time_s, signals, situation):
+            if 50 <= time_s < 100:
+                raise RuntimeError("planner down")
+            return real(planner, time_s, signals, situation)
+        with mock.patch.object(Planner, "decide", autospec=True, side_effect=failing):
+            states, _, runner = self.simulate(load_scenario("medium", seed=42, duration=200, controller_type="predictive"))
+        self.assert_safe(states)
+        report = runner.controller.report()
+        self.assertEqual((report["fallbacks"], report["first_errors"][0]), (10, {"time_s": 50.0, "error": "RuntimeError: planner down"}))
+        self.assertGreater(runner.commands_applied, 15)
+
+    def test_the_command_line_writes_controller_json(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name in ("predictive", "fixed_time"):
+                output = Path(directory) / name
+                self.assertEqual(simulate_main(["--scenario", "medium", "--duration", "60", "--controller", name, "--output", str(output)]), 0)
+                written = (output / "controller.json").exists()
+                self.assertEqual(written, name == "predictive")
+            report = json.loads((Path(directory) / "predictive" / "controller.json").read_text(encoding="utf-8"))
+        self.assertEqual((report["decisions"], report["fallbacks"], report["forecast"]["model_version"]), (11, 0, "arrivals-1"))
 
     def test_the_red_limit_for_one_busy_and_one_quiet_road(self):
         """Change 6, in SUMO: greens may last 300 s here, so a quiet road could wait that long."""

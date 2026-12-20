@@ -27,7 +27,7 @@ class Choice(unittest.TestCase):
     def test_the_kind_of_forecast_is_compared_with_the_best_settings(self):
         delays = {"expected": 10.0, "range": 12.0, "last_minute": 10.0}
         other = {"finished": 9, "vehicles": 10, "mean_stops": 1, "longest_wait_s": 5, "long_waits": 0, "longest_red_s": 4,
-                 "longest_red_by_road_s": {}, "roads": {}, "spillbacks_between_junctions": 0, "green_into_full_road_s": 0.0, "simulated_s": 60.0, "teleports": 0, "collisions": 0}
+                 "longest_red_by_road_s": {}, "roads": {}, "spillbacks_between_junctions": 0, "green_into_full_road_s": 0.0, "simulated_s": 60.0, "controller_fallbacks": 0, "teleports": 0, "collisions": 0}
 
         def run_all(configs, *_):
             return [{"controller": c.controller.type, "seed": c.seed, **other,

@@ -111,12 +111,12 @@ def test_commands_work_over_http_with_sumo(api):
 
 
 def test_every_controller_can_be_started_over_http(api):
-    """Decision 0020: whatever the catalog offers on the Runs page works, with valid live messages."""
+    """Decisions 0020, 0023: whatever the catalog offers on the Runs page works, with valid live messages."""
     from api_helpers import command, new_run, wait_for
     from traffic_ingestion.contracts import validate_contract
 
     offered = [c["controller_type"] for c in api.get("/v1/scenarios").json()["controllers"]]
-    assert offered == ["actuated", "fixed_time", "max_pressure", "reactive", "webster"]
+    assert offered == ["actuated", "fixed_time", "max_pressure", "predictive", "reactive", "webster"]
     for name in offered:
         run = new_run(scenario_id="medium", duration_s=90, seed=42, controller_type=name)
         run_id = run["run_id"]
@@ -130,6 +130,41 @@ def test_every_controller_can_be_started_over_http(api):
         assert bool(metadata["controller_settings"]) == (name != "fixed_time")
         for line in (api.runs_dir / run_id / "updates.jsonl").read_text(encoding="utf-8").splitlines():
             validate_contract("SimulationUpdate.schema.json", json.loads(line))
+        said = api.runs_dir / run_id / "controller.json"
+        assert said.exists() == (name == "predictive"), name
+        if name == "predictive":
+            report = json.loads(said.read_text(encoding="utf-8"))
+            assert (report["decisions"], report["fallbacks"], report["forecast"]["model_version"]) == (17, 0, "arrivals-1")
+
+
+def test_predictive_over_http_with_a_pause_equals_the_command_line(api, tmp_path):
+    """Decision 0023: the API runs the same controller as the command line, and a pause changes nothing."""
+    from api_helpers import command, new_run, wait_for
+    from traffic_simulation.__main__ import main as simulate
+
+    run = new_run(scenario_id="medium", duration_s=150, seed=2001, controller_type="predictive")
+    run_id = run["run_id"]
+    send = lambda action: api.post(f"/v1/runs/{run_id}/commands", json=command(run_id, action))
+    assert api.post("/v1/runs", json=run).status_code == 201
+    assert send("start").json()["status"] == "running"
+    wait_for(lambda: api.rows(run_id) >= 12 * 70)
+    assert send("pause").json()["status"] == "paused"
+    time.sleep(1.0)
+    assert send("resume").json()["status"] == "running"
+    wait_for(lambda: api.get(f"/v1/runs/{run_id}").json()["status"] == "completed", timeout=90)
+
+    assert simulate(["--scenario", "medium", "--seed", "2001", "--duration", "150", "--controller", "predictive",
+                     "--output", str(tmp_path / "cli")]) == 0
+
+    def rows(directory, name):
+        lines = (directory / name).read_text(encoding="utf-8").splitlines()
+        return [{k: v for k, v in json.loads(line).items() if k not in ("run_id", "observation_id")} for line in lines]
+    for name in ("signals.jsonl", "observations.jsonl", "detectors.jsonl"):
+        assert rows(api.runs_dir / run_id, name) == rows(tmp_path / "cli", name), name
+    report = json.loads((api.runs_dir / run_id / "controller.json").read_text(encoding="utf-8"))
+    assert (report["decisions"], report["fallbacks"]) == (29, 0)
+    summary = json.loads((api.runs_dir / run_id / "summary.json").read_text(encoding="utf-8"))
+    assert summary["controller_commands_applied"] > 10
 
 
 def test_stop_over_http_ends_sumo(api):

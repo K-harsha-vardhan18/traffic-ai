@@ -24,14 +24,15 @@ def client(schema_dsn, tmp_path):
 
 def test_catalog_lists_every_scenario_file_and_controller(tmp_path):
     from traffic_ingestion.contracts import validate_contract
-    from traffic_simulation.controllers import CONTROLLERS
+    from traffic_simulation.controllers import all_controllers
 
     # No database needed: the catalogue comes from the registries.
     with TestClient(create_app(Settings(runs_dir=tmp_path), FakeBackend)) as client:
         catalog = client.get("/v1/scenarios").json()
     validate_contract("ScenarioCatalog.schema.json", catalog)
     assert [s["scenario_id"] for s in catalog["scenarios"]] == sorted(p.stem for p in SCENARIOS.glob("*.yaml"))
-    assert [c["controller_type"] for c in catalog["controllers"]] == sorted(CONTROLLERS)
+    assert [c["controller_type"] for c in catalog["controllers"]] == sorted(all_controllers())
+    assert "predictive" in all_controllers()                     # from traffic_optimization (decision 0023)
     medium = next(s for s in catalog["scenarios"] if s["scenario_id"] == "medium")
     assert (medium["network_id"], medium["intersections"], medium["demand_vph_per_entry"]) == ("corridor-3", 3, 600)
     assert all(s["description"] for s in catalog["scenarios"])
@@ -64,6 +65,15 @@ def test_controller_reaches_the_runs_effective_config(client):
     metadata = json.loads((client.runs_dir / run["run_id"] / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["config"]["controller"]["type"] == "fixed_time"
     assert client.get(f"/v1/runs/{run['run_id']}").json()["controller_type"] == "fixed_time"
+
+
+def test_a_test_seed_is_refused_when_the_run_is_created(client):
+    """Change 3, decision 0023: predictive may not run test seeds before the final comparison."""
+    response = client.post("/v1/runs", json=new_run(controller_type="predictive", seed=9001))
+    assert response.status_code == 422
+    assert "test seed" in response.text
+    assert client.post("/v1/runs", json=new_run(controller_type="fixed_time", seed=9001)).status_code == 201
+    assert client.post("/v1/runs", json=new_run(controller_type="predictive", seed=2001)).status_code == 201
 
 
 def test_a_different_controller_for_an_existing_run_is_a_conflict(client):
