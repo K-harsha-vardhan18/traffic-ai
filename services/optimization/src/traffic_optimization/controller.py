@@ -2,12 +2,18 @@
 
 It knows what every controller knows: sensor reports, queue estimates, signals and fixed road facts
 (decision 0014). ``traffic_simulation`` finds it through the entry point in pyproject.toml.
+
+It never stops a run (decision 0023): a decision that fails leaves the signals on their own program until
+the next one, and without a forecast model it uses the last minute. ``report()`` says how often that
+happened and how long the decisions took.
 """
 from __future__ import annotations
 
 from functools import lru_cache
 import json
+import logging
 from pathlib import Path
+import time
 from typing import Any, Mapping
 
 import numpy as np
@@ -16,7 +22,8 @@ from traffic_forecasting.features import INTERVAL_S, FeatureBuilder
 from traffic_forecasting.live import knows_network
 from traffic_forecasting.model import HORIZONS_S, load as load_arrival_model
 from traffic_simulation.baselines import Junction
-from traffic_simulation.controllers import Controller, ControllerConfig, GreenDurationCommand, NetworkInfo, Snapshot
+from traffic_simulation.controllers import (Controller, ControllerConfig, GreenDurationCommand, NetworkInfo, Snapshot,
+                                            validate_commands)
 
 from .planner import Limits, Planner, PlanModel, Signal, Situation
 from .queueing import Network, per_second
@@ -29,6 +36,9 @@ NUMBERS = ("long_wait_weight", "horizon_s", "shortest_green_s", "longest_red_s")
 FORECASTS = ("expected", "range", "last_minute")
 LAST_MINUTE_S = 60
 WAITING_FROM = 0.5                  # estimated cars in the queue; less than one car is not a waiting car
+ERRORS_KEPT = 10
+
+log = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -75,9 +85,24 @@ class PredictiveController(Controller):
                                Limits(shortest, self.config.max_green_s, self.settings["longest_red_s"]), round(self.settings["horizon_s"]))
         self.tracker = RoadTracker(roads, yielding_lanes(roads, network.signals))
         # Forecasts only for the network that the model was trained on; elsewhere the last minute is used.
-        forecaster = load_arrival_model() if self.settings["forecast"] != "last_minute" else None
-        self.forecaster = forecaster if forecaster and knows_network(forecaster, network.spec) else None
+        self.forecaster, self.no_forecast = None, None
+        if self.settings["forecast"] == "last_minute":
+            self.no_forecast = "the settings ask for the last minute"
+        else:
+            try:
+                forecaster = load_arrival_model()
+            except Exception as exc:        # a run goes on without its forecast model (decision 0023)
+                log.exception("the forecast model could not be loaded")
+                self.no_forecast = f"the forecast model could not be loaded: {type(exc).__name__}: {exc}"
+            else:
+                if knows_network(forecaster, network.spec):
+                    self.forecaster = forecaster
+                else:
+                    self.no_forecast = f"model {forecaster.version} was not trained on this road network"
         self.features = FeatureBuilder(network.lanes)
+        self.decision_s: list[float] = []
+        self.fallbacks = 0
+        self.errors: list[dict[str, Any]] = []
         self._arrived = [np.zeros(len(self.lanes))]     # cars counted in since the start, one row per sensor report
         self._red_s = dict.fromkeys(self.lanes, 0.0)
 
@@ -123,6 +148,32 @@ class PredictiveController(Controller):
     # ------------------------------------------------------------ decisions
 
     def decide(self, snapshot: Snapshot) -> list[GreenDurationCommand]:
+        """Never raises: a failed decision gives no command, so the signals keep their own program."""
+        started = time.perf_counter()
+        try:
+            commands = validate_commands(self._decide(snapshot), snapshot, self.config)
+        except Exception as exc:
+            log.exception("predictive controller: the decision at t=%g s failed", snapshot.time_s)
+            self.fallbacks += 1
+            if len(self.errors) < ERRORS_KEPT:
+                self.errors.append({"time_s": snapshot.time_s, "error": f"{type(exc).__name__}: {exc}"})
+            commands = []
+        self.decision_s.append(time.perf_counter() - started)
+        return commands
+
+    def report(self) -> dict[str, Any] | None:
+        if not hasattr(self, "decision_s"):         # the run never started
+            return None
+        times = np.array(self.decision_s) * 1000
+        return {
+            "controller": self.name, "settings": self.settings,
+            "forecast": {"model_version": self.forecaster.version if self.forecaster else None, "instead": None if self.forecaster else "last_minute",
+                         "reason": self.no_forecast},
+            "decisions": len(times), "fallbacks": self.fallbacks, "first_errors": self.errors,
+            "decision_ms": {"mean": round(float(times.mean()), 1), "p99": round(float(np.percentile(times, 99)), 1),
+                            "longest": round(float(times.max()), 1)} if len(times) else None}
+
+    def _decide(self, snapshot: Snapshot) -> list[GreenDurationCommand]:
         if snapshot.sensor_time_s is None:
             return []
         self._observe(snapshot)

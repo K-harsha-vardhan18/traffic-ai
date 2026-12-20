@@ -68,7 +68,6 @@ function NewRunForm({ catalog }: { catalog: ScenarioCatalog }) {
         </select>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           {catalog.controllers.find((c) => c.controller_type === controller)?.description}
-          {catalog.controllers.length === 1 && ' More controllers arrive with the optimization steps.'}
         </p>
       </div>
       <div>

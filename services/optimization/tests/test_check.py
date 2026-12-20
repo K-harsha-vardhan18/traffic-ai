@@ -62,7 +62,7 @@ class NoTrueValues(unittest.TestCase):
                    tracking: {"__future__", "collections", "dataclasses", "json", "math", "pathlib", "typing",
                               "traffic_simulation.sensors", "queueing"},
                    planner: {"__future__", "dataclasses", "itertools", "math", "numpy", "typing", "traffic_simulation.baselines", "queueing"},
-                   controller: {"__future__", "functools", "json", "numpy", "pathlib", "typing", "traffic_forecasting.features",
+                   controller: {"__future__", "functools", "json", "logging", "numpy", "pathlib", "time", "typing", "traffic_forecasting.features",
                                 "traffic_forecasting.live", "traffic_forecasting.model", "traffic_simulation.baselines",
                                 "traffic_simulation.controllers", "planner", "queueing", "tracking"}}
         for file, names in allowed.items():
