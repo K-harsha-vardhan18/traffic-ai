@@ -24,7 +24,7 @@ from traffic_simulation.seeds import HeldOutSeedError, require_test, require_tra
 
 QUICK = Settings(rounds=5, min_child_weight=1, threads=2)
 RUN = "00000000-0000-4000-8000-000000000001"
-CHECK = Path(__file__).with_name("arrivals-1-check.json")
+CHECK = Path(__file__).with_name("arrivals-2-check.json")
 
 
 def synthetic(seed_list=(1001, 1002, 2001), rows=300, change=0) -> Dataset:
@@ -217,12 +217,15 @@ class CommittedModel(unittest.TestCase):
 
     def test_it_beats_both_simple_forecasts_in_every_group(self):
         groups = load().document["tuning_scores"]["groups"]
-        self.assertEqual(len(groups), 6)
+        self.assertEqual(len(groups), 8)            # with one group per network (decision 0024)
+        self.assertEqual({"scenario:varied", "scenario:grid"} - set(groups), set())
         for name, group in groups.items():
             for horizon, s in group["horizons_s"].items():
                 with self.subTest(name, horizon=horizon):
                     self.assertLess(s["mae"]["model"], min(s["mae"]["last_period"], s["mae"]["average_5min"]))
-                    self.assertTrue(78 <= s["inside_range_percent"] <= 92)
+                    # 80% intended. On the grid a lane gets 0.5 cars in 15 s on average: with whole cars a
+                    # range of 0 to 1 already holds 92% (decision 0024), so the upper bound only stops a useless range.
+                    self.assertTrue(78 <= s["inside_range_percent"] <= 93)
 
     def test_it_predicts_what_it_predicted_when_it_was_trained(self):
         check = json.loads(CHECK.read_text(encoding="utf-8"))

@@ -134,7 +134,7 @@ def test_every_controller_can_be_started_over_http(api):
         assert said.exists() == (name == "predictive"), name
         if name == "predictive":
             report = json.loads(said.read_text(encoding="utf-8"))
-            assert (report["decisions"], report["fallbacks"], report["forecast"]["model_version"]) == (17, 0, "arrivals-1")
+            assert (report["decisions"], report["fallbacks"], report["forecast"]["model_version"]) == (17, 0, "arrivals-2")
 
 
 def test_predictive_over_http_with_a_pause_equals_the_command_line(api, tmp_path):

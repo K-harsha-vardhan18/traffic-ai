@@ -2,7 +2,7 @@
 
 Regenerate after changing the generator or the scenarios' network:
     python -m traffic_simulation.layout --scenario medium --output apps/frontend/src/data/networks/corridor-3.json
-    python -m traffic_simulation.layout --rows 3 --columns 4 --output apps/frontend/src/data/networks/grid-3x4.json
+    python -m traffic_simulation.layout --scenario grid --output apps/frontend/src/data/networks/grid-3x4-turns.json
 """
 from __future__ import annotations
 
@@ -23,10 +23,13 @@ def committed(name):
 
 
 def test_corridor_layout_is_the_scenarios_network():
-    specs = {load_scenario(name).network for name in available_scenarios()}
+    specs = {load_scenario(name).network for name in available_scenarios() if name != "grid"}
     assert len(specs) == 1, "the dashboard draws one corridor; scenarios now use several networks"
     assert committed("corridor-3.json") == layout(specs.pop())
 
 
-def test_grid_preview_layout_is_current():
-    assert committed("grid-3x4.json") == layout(NetworkSpec(id="grid-3x4", rows=3, columns=4))
+def test_grid_layout_is_the_grid_scenarios_network():
+    drawn = committed("grid-3x4-turns.json")
+    assert drawn == layout(load_scenario("grid").network)
+    assert drawn["lanes_per_direction"] == 2 and all(len(edge["lanes"]) == 2 for edge in drawn["edges"])
+    assert NetworkSpec(id="grid-3x4", rows=3, columns=4) != load_scenario("grid").network

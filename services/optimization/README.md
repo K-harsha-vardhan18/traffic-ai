@@ -24,22 +24,25 @@ about 200 plans per junction every 5 s and uses the one with the least waiting. 
 - **controller.py**: what is known now. Queue estimates and discharge rates, the arrival forecast, how long
   the first car of each lane has been there, and how long each road with a waiting car has been red.
 - **planner.py**: `PlanModel` is the queueing model for many plans at once (numpy, same results);
-  `Planner` picks the green times. It only sets the current green and plans again 5 s later.
+  `Planner` picks the green times. It only sets the current green and plans again 5 s later. Each junction's
+  plans are scored on its neighbourhood (its own roads, the roads it sends cars into and the roads that feed
+  it), all junctions in one calculation, each assuming its neighbours keep their last plan (decision 0024).
 - **tune.py**, **predictive.json**: the settings, how they were chosen, and all scores.
 
 Rules it keeps: greens between the scenario's limits; yellow and all-red untouched; a road with a waiting
 car is not red for more than `longest_red_s` (120 s). If that is impossible, the plan that exceeds it least
 is used. Waiting on a road counts more, the longer its first car has been there (`long_wait_weight`).
 
-Forecasts exist only for the network that the arrival model was trained on. On other networks, and in the
-first minute, the average of the last minute is used. The forecast is used for every road, also for roads
+Forecasts exist only for the networks that the arrival model was trained on (`arrivals-2`: the corridor and
+`grid`). On other networks, and in the first minute, the average of the last minute is used. The forecast is used for every road, also for roads
 between junctions: it predicted their arrivals better than the model's own plans for the neighbours
 (decision 0022). Test seeds are refused until plan step 28.
 
 It never stops a run (decision 0023). A decision that fails, or gives a command outside the limits, gives no
 command: the signals keep their own program until the next decision 5 s later. Without its forecast model it
 uses the last minute. controller.json says how often that happened, which forecast was used and how long the
-decisions took (about 0.1 s on the corridor, 0.7 s on the 3x4 grid).
+decisions took (about 0.1 s on the corridor, 0.35 s on `grid`: 12 junctions with 4 greens each; in an API run
+in Docker about 0.5 s on `grid`, so it runs at about 5 times real time there).
 
 ## The queueing model
 

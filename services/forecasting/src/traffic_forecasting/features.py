@@ -28,11 +28,11 @@ FEATURES: tuple[str, ...] = (
     "departures_15s", "departures_60s", "stop_occupancy_percent",
     "vehicles", "queue", "queue_growth_30s", "queue_growth_60s",    # estimates
     "green", "time_in_signal_s",
-    "is_entry", "length_m",
+    "is_entry", "length_m", "left_only",                            # left_only: a left-turn lane (decision 0024)
     # The lanes that feed this one; missing for network entries.
     *(f"straight_{name}" for name in _FEEDERS),
     *(f"turning_{name}" for name in _FEEDERS),
-    "entered_60s", "entered_300s",                                  # whole network
+    "entered_60s", "entered_300s",                                  # whole network, per entry road
 )
 
 
@@ -71,6 +71,8 @@ class FeatureBuilder:
                         for lane in self.lanes],
         }
         self._entry = np.array([not lane_facts[lane]["fed_by"] for lane in self.lanes])
+        self._entry_roads = max(1, len({lane.rsplit("_", 1)[0] for lane, entry in zip(self.lanes, self._entry) if entry}))
+        self._left_only = np.array([list(lane_facts[lane].get("movements", ())) == ["left"] for lane in self.lanes])
         position = {d.detector_id: d.position_m for d in place_detectors(
             {lane: facts["intersection_id"] for lane, facts in lane_facts.items()},
             {lane: facts["length_m"] for lane, facts in lane_facts.items()})}
@@ -131,12 +133,13 @@ class FeatureBuilder:
         for seconds in (30, 60):
             values[f"queue_growth_{seconds}s"] = self._queues.ago(0) - self._queues.ago(seconds)
         values.update(self._latest)
-        values["is_entry"], values["length_m"] = self._entry.astype(float), self._lengths
+        values["is_entry"], values["length_m"], values["left_only"] = self._entry.astype(float), self._lengths, self._left_only.astype(float)
         for kind, feeders in self._feeders.items():
             for name in _FEEDERS:
                 # Several feeding lanes: counts add up; any green counts, with its shortest time.
                 combine = {"green": np.max, "time_in_signal_s": np.min}.get(name, np.sum)
                 values[f"{kind}_{name}"] = np.array([combine(values[name][lanes]) if lanes else np.nan for lanes in feeders])
         for seconds in (60, 300):
-            values[f"entered_{seconds}s"] = np.full(n, values[f"arrivals_{seconds}s"][self._entry].sum())
+            # Per entry road, so that it means the same on networks of any size (decision 0024).
+            values[f"entered_{seconds}s"] = np.full(n, values[f"arrivals_{seconds}s"][self._entry].sum() / self._entry_roads)
         return np.column_stack([values[name] for name in FEATURES])

@@ -72,7 +72,7 @@ def test_live_report_then_the_file(make_client, tmp_path):
     run_id = start(client, scenario_id="varied", duration_s=200)
     live = wait_for(lambda: (r := forecasts(client, run_id)).status_code == 200 and r.json()["issued_at_s"] and r.json())
     report_validator()(live)
-    assert (live["run_id"], live["traffic"], live["model_version"]) == (run_id, "unseen", "arrivals-1")
+    assert (live["run_id"], live["traffic"], live["model_version"]) == (run_id, "unseen", "arrivals-2")
     assert live["simulation_time_s"] < 200
     finish(client, run_id)
 

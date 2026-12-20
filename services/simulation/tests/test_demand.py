@@ -230,7 +230,9 @@ class ProfileParsing(unittest.TestCase):
             "bad shares": {"demand": {"profile": PROFILE, "vehicle_shares": {"tram": [0.1, 0.2]}}},
             "both kinds": {"demand": constant | {"profile": PROFILE}},
             "neither kind": {"demand": {}},
-            "unknown format": {"format": "traffic-ai/scenario@4"},
+            "turn lanes in @3": {"network": VARIED["network"] | {"turn_lanes": True}},
+            "turn share in @3": {"network": VARIED["network"] | {"turn_share": 0.3}},
+            "unknown format": {"format": "traffic-ai/scenario@5"},
         }.items():
             with self.subTest(label), self.assertRaises(ValueError):
                 parse(**changes)

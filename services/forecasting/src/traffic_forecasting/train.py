@@ -31,7 +31,8 @@ def main(argv=None) -> int:
             arrays = {name: values[rows] for name, values in dataset.arrays.items()}
             prediction = model.predict(arrays["features"])
             controllers = np.array([run["controller_type"] for run in dataset.document["runs"]])[arrays["run"]]
-            scores = score(prediction, arrays["targets"], arrays["features"], arrays["seed"], controllers)
+            scenarios = np.array([run["scenario_id"] for run in dataset.document["runs"]])[arrays["run"]]
+            scores = score(prediction, arrays["targets"], arrays["features"], arrays["seed"], controllers, scenarios)
             model.document["tuning_scores"] = scores
         save(model, args.output / model.version)
         if rows.any():

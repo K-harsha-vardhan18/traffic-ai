@@ -10,7 +10,7 @@ type View = keyof typeof networks;
 
 const VIEWS: { key: View; label: string }[] = [
   { key: 'corridor', label: 'Corridor (3 intersections)' },
-  { key: 'grid', label: 'Grid 3 × 4 (preview)' },
+  { key: 'grid', label: 'Grid (12 intersections)' },
 ];
 
 /** The layout whose lanes include every lane in the data, if any. */

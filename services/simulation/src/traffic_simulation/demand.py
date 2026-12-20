@@ -19,7 +19,7 @@ import math
 import random
 from typing import Any, Mapping
 
-from .network import NetworkSpec, layout, route_choices
+from .network import NetworkSpec, layout, route_choices, weighted_routes
 from .seeds import split_of
 
 FORMAT = "traffic-ai/demand@2"      # run artifact demand.json (not a shared contract)
@@ -183,6 +183,23 @@ def entry_routes(network: NetworkSpec) -> dict[str, list[tuple[str, ...]]]:
     return dict(sorted(routes.items()))
 
 
+def entry_weights(network: NetworkSpec) -> dict[str, list[float]]:
+    """For every entry, the share of its cars that take each of its routes (in ``entry_routes`` order)."""
+    weights: dict[str, list[float]] = {}
+    for route, weight in weighted_routes(network):
+        weights.setdefault(route[0], []).append(weight)
+    return dict(sorted(weights.items()))
+
+
+def route_picker(network: NetworkSpec):
+    """``pick(rng, entry)``: a route of the entry, drawn as the network's routes are shared out. Without
+    ``turn_share`` all routes of an entry are equally likely, drawn as before decision 0024."""
+    routes, weights = entry_routes(network), entry_weights(network)
+    if network.turn_share is None:
+        return lambda rng, entry: rng.choice(routes[entry])
+    return lambda rng, entry: rng.choices(routes[entry], weights[entry])[0]
+
+
 def _stream(seed: int, part: str) -> random.Random:
     return random.Random(f"{seed}:{part}")      # string seeds hash the same on every platform
 
@@ -211,7 +228,7 @@ def draw(profile: DemandProfile, seed: int, duration_s: float, network: NetworkS
     incidents = []
     for n in range(rng.randint(*i.count)):
         road = rng.choice(roads)
-        lane = f"{road}_{rng.randrange(network.lanes_per_direction)}"
+        lane = f"{road}_{rng.randrange(network.lanes_per_road)}"
         route = rng.choice([r for r in routes if road in r[:-1]])
         incidents.append(Incident(f"incident{n}", road, lane, rng.uniform(*i.start_fraction) * duration_s,
                                   rng.uniform(*i.duration_s), rng.uniform(*i.position_fraction) * lengths[road],
@@ -222,15 +239,15 @@ def draw(profile: DemandProfile, seed: int, duration_s: float, network: NetworkS
 def arrivals(profile: DemandProfile, demand: Demand, seed: int, duration_s: float,
              network: NetworkSpec) -> list[tuple[float, tuple[str, ...]]]:
     """(departure time, route) of every ordinary vehicle, by thinning a faster Poisson process."""
-    vehicles = []
-    for entry, routes in entry_routes(network).items():
+    vehicles, pick = [], route_picker(network)
+    for entry in entry_routes(network):
         times, choices = _stream(seed, f"arrivals:{entry}"), _stream(seed, f"routes:{entry}")
         # An upper bound on the rate that depends on the ranges only, not on this seed's draws.
         ceiling = demand.base_vph[entry] * profile.peak.factor[1] * profile.surges.factor[1]
         time = times.expovariate(ceiling / 3600)
         while time < duration_s:
             if times.random() * ceiling < demand.rate_vph(entry, time):
-                vehicles.append((time, choices.choice(routes)))
+                vehicles.append((time, pick(choices, entry)))
             time += times.expovariate(ceiling / 3600)
     return sorted(vehicles)
 

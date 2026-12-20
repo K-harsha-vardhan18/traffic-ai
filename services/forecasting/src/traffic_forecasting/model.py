@@ -28,7 +28,7 @@ from .features import BLOCK_S, FEATURES
 FORMAT = "traffic-ai/arrival-model@1"
 SCHEMA_VERSION = "2.0.0"            # TrafficForecast contract
 MODELS_DIR = Path(__file__).parent / "models"
-DEFAULT_VERSION = "arrivals-1"
+DEFAULT_VERSION = "arrivals-2"
 HORIZONS_S = tuple(BLOCK_S * (k + 1) for k in range(BLOCKS))
 LOW, HIGH = 0.1, 0.9
 RANGE_PERCENT = round(100 * (HIGH - LOW))
@@ -86,9 +86,10 @@ class ArrivalModel:
 
 # ---------------------------------------------------------------- training
 
-def fit(features: np.ndarray, targets: np.ndarray, seeds: np.ndarray,
-        settings: Settings = Settings()) -> tuple[list[xgb.Booster], list[xgb.Booster]]:
-    """The eight boosters. ``seeds`` names each row's seed; any but a training seed is refused."""
+def fit(features: np.ndarray, targets: np.ndarray, seeds: np.ndarray, settings: Settings = Settings(),
+        weights: np.ndarray | None = None) -> tuple[list[xgb.Booster], list[xgb.Booster]]:
+    """The eight boosters. ``seeds`` names each row's seed; any but a training seed is refused. ``weights``:
+    how much each row counts (all alike if None)."""
     if not len(features) == len(targets) == len(seeds) or len(seeds) == 0:
         raise ValueError("training needs rows, with one target row and one seed each")
     require_training(np.unique(seeds).tolist())
@@ -96,7 +97,7 @@ def fit(features: np.ndarray, targets: np.ndarray, seeds: np.ndarray,
     until = np.cumsum(targets, axis=1)
 
     def train(target, **objective) -> xgb.Booster:
-        return xgb.train(parameters | objective, xgb.DMatrix(features, target.astype(float), feature_names=names),
+        return xgb.train(parameters | objective, xgb.DMatrix(features, target.astype(float), weight=weights, feature_names=names),
                          settings.rounds)
 
     return ([train(targets[:, k], objective="count:poisson") for k in range(BLOCKS)],
@@ -106,14 +107,21 @@ def fit(features: np.ndarray, targets: np.ndarray, seeds: np.ndarray,
 def train(dataset: Dataset, version: str = DEFAULT_VERSION, settings: Settings = Settings()) -> ArrivalModel:
     """Fit on the dataset's training rows; its tuning rows are not used."""
     rows = dataset.rows("train")
-    arrays = {name: dataset.arrays[name][rows] for name in ("features", "targets", "seed")}
-    expected, ranges = fit(arrays["features"], arrays["targets"], arrays["seed"], settings)
+    arrays = {name: dataset.arrays[name][rows] for name in ("features", "run", "targets", "seed")}
+    # Every scenario counts alike, however many lanes its network has (decision 0024): the grid has 8 times
+    # as many as the corridor and would otherwise decide almost alone what the model learns.
+    scenario = np.array([run["scenario_id"] for run in dataset.document["runs"]])[arrays["run"]]
+    names, counts = np.unique(scenario, return_counts=True)
+    share = {name: len(scenario) / (len(names) * count) for name, count in zip(names.tolist(), counts.tolist())}
+    weights = None if len(names) == 1 else np.array([share[name] for name in names.tolist()])[np.searchsorted(names, scenario)]
+    expected, ranges = fit(arrays["features"], arrays["targets"], arrays["seed"], settings, weights)
     runs = [run for run in dataset.document["runs"] if run["split"] == "train"]
     return ArrivalModel(expected, ranges, {
         "format": FORMAT, "version": version, "horizons_s": list(HORIZONS_S), "range_percent": RANGE_PERCENT,
         "features": list(FEATURES), "settings": asdict(settings),
         "training": {"seeds": np.unique(arrays["seed"]).tolist(), "rows": int(rows.sum()),
                      "scenarios": sorted({run["scenario_id"] for run in runs}),
+                     "row_weights": {name: round(value, 6) for name, value in share.items()},
                      "controllers": sorted({run["controller_type"] for run in runs}),
                      "dataset_sha256": dataset.document["data_sha256"]},
         "software": dataset.document["software"] | {"xgboost": xgb.__version__},
