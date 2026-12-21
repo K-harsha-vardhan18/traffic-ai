@@ -1,12 +1,13 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-26, see CLAUDE.md Status): code-generated
+XGBoost and optimization. Implemented so far (plan steps 1-27, see CLAUDE.md Status): code-generated
 SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
 a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, a predictive
 controller that uses both and keeps cars out of full roads between junctions, selectable on the Runs page,
 and five controllers to compare it with (fixed, Webster, reactive, Max-Pressure, SUMO's actuated). Two
-networks: a corridor of 3 signals and a grid of 12 with left-turn lanes (`grid`).
+networks: a corridor of 3 signals and a grid of 12 with left-turn lanes (`grid`, and `grid-jam` with 2-3 times
+the traffic, where jams spread from road to road).
 Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
 
 ## Quick start with Docker (recommended)
@@ -17,7 +18,7 @@ pinned inside the images (`constraints.txt`, `infrastructure/Dockerfile`).
 Copy-Item .env.example .env
 # PostgreSQL + migrations + API (http://127.0.0.1:8000/healthz, docs at /docs)
 docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wait
-# One simulation, ingested into PostgreSQL live while it runs (SCENARIO: low, medium, high, varied, grid)
+# One simulation, ingested into PostgreSQL live while it runs (SCENARIO: low, medium, high, varied, grid, grid-jam)
 $env:SCENARIO = "low"; docker compose --env-file .env -f infrastructure/compose.yaml --profile sim run --rm simulate --duration 120
 # Look at the data
 docker compose --env-file .env -f infrastructure/compose.yaml exec postgres psql -U traffic -d traffic -c "SELECT run_id, scenario_id, status FROM simulation_runs"
