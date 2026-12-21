@@ -23,11 +23,11 @@ These changes address known limitations. They are **not** approved work. Each on
 | 4 | Check the queueing model against SUMO | before 21 | **implement** (2026-12-15); done with step 21 (decision 0019) |
 | 5 | Forecast uncertainty | before 19, used in 23 | **implement** (2026-12-14): the model gives a low and a high value (step 19, decision 0017); compared in step 23 (decision 0021): no clear difference |
 | 6 | Fairness limit on waiting | before 23 | **implement** (2026-12-16), adapted: the 120 s limit on red in the optimizer, long waits count extra, and fairness figures for every controller; done with step 23 (decision 0021) |
-| 7 | Sensor faults | after 17a, at the latest before 28 | undecided; needs change 2 |
+| 7 | Sensor faults | after 17a, at the latest before 28 | **skip** (2026-12-21): results hold for perfectly working detectors; listed under known limitations below |
 | 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | **implement** (2026-12-15); done with step 22 (decision 0020) |
 | 9 | Turn lanes and turn phases | before 21, built by 26 | **implement** (2026-12-15): the queueing model handles any number of lanes and green phases (step 21); the generator options `turn_lanes` and `turn_share` and the `grid` scenario are built in step 26 (decision 0024) |
 | 10 | Driver and vehicle variety | before 18 | **implement** (2026-12-14); done (decision 0015) |
-| 11 | Second driving model (Krauss vs IDM) | before 28 | undecided |
+| 11 | Second driving model (Krauss vs IDM) | before 28 | **implement** (2026-12-21): built with step 28; a prototype on `varied` (5 tuning seeds, nothing retuned) ran cleanly under IDM with nearly the same ranking |
 
 **Change 2 — Sensor-only data.** Controllers and ML see only what real detectors measure (counts, occupancy, speed), not SUMO's exact queues. The full work description and "Done when" are in step 17a. *If skipped:* steps 18-25 use exact simulator state, results must be described as "with perfect information", the sensor-only rule in `CLAUDE.md` must be removed, and change 7 is dropped.
 
@@ -48,6 +48,9 @@ These changes address known limitations. They are **not** approved work. Each on
 **Change 10 — Driver and vehicle variety.** All vehicles share one car type (5 m long, driver imperfection `sigma` 0.5). Add a mix of vehicle types: trucks and buses, cautious and aggressive drivers, different speeds and gaps, drawn from the run's seed. *Done when:* the same seed gives the same mix, the mix is set in the scenario file, and fixed-scenario results are unchanged. *If skipped:* results assume cars only. Longer vehicles change road capacity and the 7.5 m per queued car used by the congestion and spillback thresholds, so adding this after training means new training data and retraining.
 
 **Change 11 — Second driving model.** SUMO moves cars with a car-following model (Krauss by default). Repeat the final comparison with a different one (IDM) to see whether the ranking of controllers stays the same. *Done when:* the step 28 report shows the ranking under both models on the same test seeds, including any change in order. *If skipped:* the winner might depend on one model's quirks. Cheap to add late; it only roughly doubles the run time of the final comparison.
+
+**Known limitations for the README (step 30)**, from skipped changes:
+- Change 7 skipped (2026-12-21): every detector works perfectly (no missed cars, dead detectors or late reports), so the results hold only for perfectly working detectors. Note for a later study: `actuated` reads SUMO's own detectors, so faults in our sensors would not reach it.
 
 ## Phase 1 — Foundation and traffic simulation
 Goal: Run a small road network in SUMO and extract real simulation measurements.

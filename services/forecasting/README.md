@@ -66,7 +66,8 @@ on the car-only demos `medium` and `high` it expects too few vehicles (decision 
   `ForecastReport` 1.0.0, which puts the real arrivals next to the forecasts. `create()` refuses test
   seeds and other road networks (`ForecastsUnavailable`).
 - **final_test.py**: scores a finished model on the test seeds. **Run it once, in step 28**, for the
-  final model. After that the test seeds cannot judge a changed model any more.
+  final model. After that the test seeds cannot judge a changed model any more. It scores the scenarios the
+  model was trained on; `--scenarios` adds others, scored apart as traffic the model never saw (decision 0026).
 
 Rules:
 - Only `metadata.json`, `detectors.jsonl`, `signals.jsonl` and `summary.json` are read. Never read

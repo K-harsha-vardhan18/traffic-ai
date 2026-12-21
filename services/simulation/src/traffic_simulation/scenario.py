@@ -27,6 +27,8 @@ FORMAT_3 = "traffic-ai/scenario@3"           # also allows demand.vehicle_shares
 FORMAT_4 = "traffic-ai/scenario@4"           # also allows network.turn_lanes and network.turn_share (decision 0024)
 FORMATS = (FORMAT, FORMAT_2, FORMAT_3, FORMAT_4)
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
+# SUMO car-following models a run may use (change 11, decision 0026); the first is SUMO's default.
+CAR_FOLLOWING = ("Krauss", "IDM")
 GENERATORS = {"grid"}
 
 
@@ -47,6 +49,8 @@ class Config:
     source_sha256: str | None = None   # hash of the YAML file the config came from
     demand_profile: DemandProfile | None = None    # ranges the seed draws from; None = constant demand
     vehicle_shares: vehicle_model.Shares | None = None    # [min, max] share per type; None = cars only
+    # Driving model of every vehicle; for evaluation only, not part of the scenario file (decision 0026).
+    car_following: str = CAR_FOLLOWING[0]
 
     def __post_init__(self):
         if not isinstance(self.scenario_id, str) or not self.scenario_id:
@@ -70,6 +74,8 @@ class Config:
             raise ValueError("duration must be a whole number of steps")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or not 0 <= self.seed <= 2147483647:
             raise ValueError("seed must be an integer in [0, 2147483647]")
+        if self.car_following not in CAR_FOLLOWING:
+            raise ValueError(f"car_following must be one of {list(CAR_FOLLOWING)}, not {self.car_following!r}")
         if not (self.time_to_teleport == -1 or _finite_positive(self.time_to_teleport)):
             raise ValueError("time_to_teleport must be -1 (disabled) or a positive number of seconds")
         c = self.controller
@@ -162,7 +168,7 @@ def load_scenario(name: str | None = None, path: Path | None = None, **overrides
     """Load a registry scenario by name, or a YAML file by path, then apply overrides.
 
     Overrides use Config field names (seed, duration, step_length,
-    time_to_teleport, gui, controller_type, controller_settings); ``None`` values are ignored.
+    time_to_teleport, gui, car_following, controller_type, controller_settings); ``None`` values are ignored.
     """
     if (name is None) == (path is None):
         raise ValueError("give exactly one of a scenario name or a scenario file path")
