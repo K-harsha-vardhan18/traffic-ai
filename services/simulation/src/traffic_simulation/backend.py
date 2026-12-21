@@ -8,7 +8,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from .baselines import settings_of, signal_program
-from .network import junction_ids, turn_shares, write_plain_xml
+from .network import junction_ids, onward_lanes, turn_shares, write_connections, write_plain_xml
 from .rundir import write_json_atomic
 from .scenario import demand_document, write_routes
 from .sensors import place_detectors
@@ -17,23 +17,34 @@ from .vehicles import CAR
 
 # SUMO's connection directions; "L" and "R" are slight turns. Turnarounds are never generated.
 MOVEMENTS = {"s": "straight", "l": "left", "L": "left", "r": "right", "R": "right"}
+# Read once per step for every incoming lane and signal through subscriptions: one round trip for all of
+# them instead of one per value, which made a step on 12 junctions about 3 times slower (decision 0024).
+LANE_VALUES = ("LAST_STEP_VEHICLE_ID_LIST", "LAST_STEP_VEHICLE_HALTING_NUMBER", "LAST_STEP_MEAN_SPEED", "VAR_WAITING_TIME",
+               "LAST_STEP_OCCUPANCY")
+SIGNAL_VALUES = ("TL_CURRENT_PHASE", "TL_RED_YELLOW_GREEN_STATE", "TL_NEXT_SWITCH", "TL_SPENT_DURATION")
 
 
 def lane_facts(network, incoming):
-    """Per incoming lane: its intersection, length and the incoming lanes that feed it."""
+    """Per incoming lane: its intersection, length, the incoming lanes that feed it, and the turns it may make
+    at its own junction (decision 0024)."""
     fed_by = {lane.attrib["id"]: [] for lane, _ in incoming}
+    turns = {lane: set() for lane in fed_by}
     for connection in network.findall("connection"):
         target, source = (f"{connection.get(road)}_{connection.get(lane)}" for road, lane in (("to", "toLane"), ("from", "fromLane")))
         if target in fed_by and source in fed_by:
             fed_by[target].append({"lane_id": source, "movement": MOVEMENTS[connection.get("dir")]})
+        if source in turns and not connection.get("from").startswith(":"):
+            turns[source].add(MOVEMENTS[connection.get("dir")])
     return {lane.attrib["id"]: {"intersection_id": edge.attrib["to"], "length_m": float(lane.attrib["length"]),
-                                "fed_by": sorted(fed_by[lane.attrib["id"]], key=lambda feeder: feeder["lane_id"])}
+                                "fed_by": sorted(fed_by[lane.attrib["id"]], key=lambda feeder: feeder["lane_id"]),
+                                "movements": sorted(turns[lane.attrib["id"]])}
             for lane, edge in sorted(incoming, key=lambda pair: pair[0].attrib["id"])}
 
 
-def signal_facts(network, shares):
+def signal_facts(network, shares, lanes=None):
     """Per intersection: the phases of its signal program, and for every character of a phase's
-    state the movement it controls (decision 0019). ``shares``: see ``network.turn_shares``."""
+    state the movement it controls (decision 0019). ``shares``: see ``network.turn_shares``;
+    ``lanes``: see ``network.onward_lanes``, for turns that lead into several lanes (decision 0024)."""
     facts = {}
     for program in network.findall("tlLogic"):
         junction, movements = program.get("id"), {}
@@ -43,7 +54,9 @@ def signal_facts(network, shares):
                     "lane_id": f"{connection.get('from')}_{connection.get('fromLane')}",
                     "exit_lane_id": f"{connection.get('to')}_{connection.get('toLane')}",
                     "movement": MOVEMENTS[connection.get("dir")],
-                    "share": shares.get(connection.get("from"), {}).get(connection.get("to"), 0.0)}
+                    "share": shares.get(connection.get("from"), {}).get(connection.get("to"), 0.0)
+                             * (1.0 if lanes is None else lanes.get((connection.get("from"), connection.get("to")), {})
+                                .get(f"{connection.get('to')}_{connection.get('toLane')}", 0.0))}
         if sorted(movements) != list(range(len(movements))):
             raise ValueError(f"{junction}: some characters of the signal state control no movement")
         # Shares are per road; a lane only has some of its road's movements.
@@ -114,9 +127,11 @@ class TraCIBackend:
         self.step_length = config.step_length
         self.junctions = junction_ids(spec)
         nodes, edges = write_plain_xml(spec, self.directory)
+        connections = write_connections(spec, self.directory)
         network = self.directory / "network.net.xml"
         command = [binary("netconvert"), "--node-files", str(nodes),
-                   "--edge-files", str(edges), "--no-turnarounds", "true",
+                   "--edge-files", str(edges), *(["--connection-files", str(connections)] if connections else []),
+                   "--no-turnarounds", "true",
                    "--tls.default-type", "static", "--tls.green.time", "30",
                    "--tls.yellow.time", "3", "--tls.allred.time", "2", "--output-file", str(network)]
         actuated = signal_program(config.controller)
@@ -138,10 +153,10 @@ class TraCIBackend:
         # Where each incoming lane's road starts: a signal or a network entry (spillback, decision 0013).
         self.lane_upstream = {lane.attrib["id"]: edge.attrib["from"] for lane, edge in incoming}
         self.lane_facts = lane_facts(tree, incoming)
-        self.signal_facts = signal_facts(tree, turn_shares(spec))
+        self.signal_facts = signal_facts(tree, turn_shares(spec), onward_lanes(spec))
         phases = {tls.attrib["id"]: [p.attrib for p in tls.findall("phase")]
                   for tls in tree.findall("tlLogic")}
-        expected_lanes = 4 * spec.lanes_per_direction * spec.junction_count
+        expected_lanes = 4 * spec.lanes_per_road * spec.junction_count
         if set(phases) != set(self.junctions) or len(self.lanes) != expected_lanes:
             raise ValueError(f"Compiled network must have {spec.junction_count} signals and "
                              f"{expected_lanes} incoming lanes; got {len(phases)} and {len(self.lanes)}")
@@ -198,6 +213,10 @@ class TraCIBackend:
             self.signal_lanes = {j: list(c.trafficlight.getControlledLanes(j)) for j in self.junctions}
             for detector in self.detectors:
                 c.inductionloop.subscribe(detector.detector_id, (tc.LAST_STEP_VEHICLE_DATA,))
+            for lane in self.lanes:
+                c.lane.subscribe(lane, tuple(getattr(tc, name) for name in LANE_VALUES))
+            for junction in self.junctions:
+                c.trafficlight.subscribe(junction, tuple(getattr(tc, name) for name in SIGNAL_VALUES))
             self.metadata = {"sumo_version": self.connection.getVersion(), "command": command,
                              "netconvert_version": subprocess.check_output([binary("netconvert"), "--version"], text=True),
                              # Fixed road facts, for forecasting (decision 0016).
@@ -223,10 +242,12 @@ class TraCIBackend:
                                           tc.VAR_DISTANCE, tc.VAR_ROUTE_INDEX))
             self._vehicle_length.setdefault(vehicle, c.vehicle.getLength(vehicle))   # fixed per vehicle
         state = c.vehicle.getAllSubscriptionResults()
+        lane_values, signal_values = c.lane.getAllSubscriptionResults(), c.trafficlight.getAllSubscriptionResults()
         lanes = {}
         for lane in sorted(self.lanes):
-            ids = list(c.lane.getLastStepVehicleIDs(lane))
-            length = self._lane_length.setdefault(lane, c.lane.getLength(lane))
+            own = lane_values[lane]
+            ids = list(own[tc.LAST_STEP_VEHICLE_ID_LIST])
+            length = self._lane_length[lane]
             extent = 0.0
             for vehicle in ids:
                 # Odometer reading at this lane's stop line, to tell later whether the
@@ -241,10 +262,10 @@ class TraCIBackend:
             lanes[lane] = {"vehicle_count": len(ids),
                            # Queue extent and lane length (spillback, decision 0013), metres.
                            "queue_extent_m": min(extent, length), "length_m": length,
-                           "queue_length_vehicles": c.lane.getLastStepHaltingNumber(lane),
-                           "mean_speed_mps": c.lane.getLastStepMeanSpeed(lane),
-                           "waiting_time_s": c.lane.getWaitingTime(lane),
-                           "occupancy_percent": c.lane.getLastStepOccupancy(lane),
+                           "queue_length_vehicles": own[tc.LAST_STEP_VEHICLE_HALTING_NUMBER],
+                           "mean_speed_mps": own[tc.LAST_STEP_MEAN_SPEED],
+                           "waiting_time_s": own[tc.VAR_WAITING_TIME],
+                           "occupancy_percent": own[tc.LAST_STEP_OCCUPANCY],
                            # Who is on the lane: arrivals, departures and per-vehicle delay (KPIs).
                            "vehicle_ids": ids}
         halted, in_junction = [], {}
@@ -280,9 +301,9 @@ class TraCIBackend:
                 "arrived": arrived,
                 "teleport_started_ids": list(c.simulation.getStartingTeleportIDList()),
                 "colliding_vehicle_ids": list(c.simulation.getCollidingVehiclesIDList()),
-                "signals": {j: {"phase": c.trafficlight.getPhase(j), "state": c.trafficlight.getRedYellowGreenState(j),
-                                "next_switch": c.trafficlight.getNextSwitch(j),
-                                "spent": c.trafficlight.getSpentDuration(j)} for j in self.junctions},
+                "signals": {j: {"phase": signal_values[j][tc.TL_CURRENT_PHASE], "state": signal_values[j][tc.TL_RED_YELLOW_GREEN_STATE],
+                                "next_switch": signal_values[j][tc.TL_NEXT_SWITCH],
+                                "spent": signal_values[j][tc.TL_SPENT_DURATION]} for j in self.junctions},
                 "lanes": lanes,
                 # Raw sensor readings of this step (decision 0014).
                 "detectors": detectors,

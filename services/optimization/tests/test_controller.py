@@ -16,12 +16,14 @@ from traffic_optimization.controller import ERRORS_KEPT, PredictiveController
 from traffic_optimization.planner import Planner
 from traffic_simulation.__main__ import main as simulate_main
 from traffic_simulation import scenario as scenario_module
+from traffic_simulation.network import route_choices
 from traffic_simulation.backend import TraCIBackend, binary
 from traffic_simulation.baselines import settings_of
 from traffic_simulation.compare import RedWatch
 from traffic_simulation.fullroads import FullRoads
 from traffic_simulation.controllers import (
-    CONTROLLERS, ControllerConfig, NetworkInfo, SignalState, Snapshot, all_controllers, create_controller, validate_commands)
+    CONTROLLERS, ControllerConfig, NetworkInfo, SignalState, Snapshot, all_controllers, create_controller, is_green_state,
+    validate_commands)
 from traffic_simulation.network import NetworkSpec
 from traffic_simulation.runner import Runner
 from traffic_simulation.scenario import load_scenario
@@ -196,11 +198,11 @@ class NeverStops(unittest.TestCase):
         report = item.report()
         self.assertEqual((report["controller"], report["settings"], report["decisions"], report["fallbacks"], report["first_errors"]),
                          ("predictive", SETTINGS, 3, 0, []))
-        self.assertEqual(report["forecast"], {"model_version": "arrivals-1", "instead": None, "reason": None})
+        self.assertEqual(report["forecast"], {"model_version": "arrivals-2", "instead": None, "reason": None})
         self.assertEqual(set(report["decision_ms"]), {"mean", "p99", "longest"})
         self.assertEqual(json.loads(json.dumps(report, allow_nan=False)), report)
         other = controller(replace(NETWORK, spec=NetworkSpec(id="other", rows=3, columns=4))).report()["forecast"]
-        self.assertEqual((other["instead"], other["reason"]), ("last_minute", "model arrivals-1 was not trained on this road network"))
+        self.assertEqual((other["instead"], other["reason"]), ("last_minute", "model arrivals-2 was not trained on this road network"))
 
 
 class ScrambledBackend(TraCIBackend):
@@ -217,7 +219,7 @@ class ScrambledBackend(TraCIBackend):
 def uneven_arrivals(config):
     """1,300 cars per hour from the west and the east, 25 per hour from every side road."""
     rng, routes, result = random.Random(config.seed), {}, []
-    for route in scenario_module.route_choices(config.network):
+    for route in route_choices(config.network):
         routes.setdefault(route[0], []).append(route)
     for road, own in sorted(routes.items()):
         per_second = (1300 if road[0] in "EW" else 25) / 3600
@@ -299,6 +301,35 @@ class SumoCheck(unittest.TestCase):
         self.assertIsNone(runner.controller.forecaster)
         self.assert_safe(states)
 
+    def test_safe_on_the_grid_with_forecasts(self):
+        """Decision 0024: 12 junctions with four greens each, and forecasts from arrivals-2."""
+        states, red, runner = self.simulate(load_scenario("grid", seed=2001, duration=300, controller_type="predictive"))
+        self.assertEqual(len(states[0]), 12)
+        self.assertEqual(runner.controller.forecaster.version, "arrivals-2")
+        self.assertEqual(runner.controller.report()["fallbacks"], 0)
+        self.assertGreater(runner.commands_applied, 12 * 300 / 5 / 2)
+        # Every junction follows its own program: greens within the limits, yellow and all-red untouched.
+        greens = set()
+        for junction, facts in runner.backend.signal_facts.items():
+            program = [(phase["state"], phase["duration_s"]) for phase in facts["phases"]]
+            order = [state for state, _ in program]
+            phases = []
+            for state in (s[junction] for s in states):
+                if phases and phases[-1][0] == state:
+                    phases[-1][1] += 1
+                else:
+                    phases.append([state, 1])
+            phases.pop()                                                # cut short by the end of the run
+            for (state, seconds), (after, _) in zip(phases, phases[1:]):
+                places = [k for k, own in enumerate(order) if own == state]      # both all-reds look alike
+                self.assertIn(after, {order[(k + 1) % len(order)] for k in places}, junction)
+                if is_green_state(state):
+                    self.assertTrue(5 <= seconds <= 60, (junction, state, seconds))
+                    greens.update(places)
+                else:
+                    self.assertIn(seconds, {program[k][1] for k in places}, (junction, state))
+        self.assertEqual(greens, {0, 2, 5, 7})                          # through and left-turn greens all used
+
     def test_limits_of_the_scenario_count(self):
         config = load_scenario("medium", duration=300, controller_type="predictive")
         config = replace(config, controller=replace(config.controller, min_green_s=12, max_green_s=33))
@@ -341,7 +372,7 @@ class SumoCheck(unittest.TestCase):
                 written = (output / "controller.json").exists()
                 self.assertEqual(written, name == "predictive")
             report = json.loads((Path(directory) / "predictive" / "controller.json").read_text(encoding="utf-8"))
-        self.assertEqual((report["decisions"], report["fallbacks"], report["forecast"]["model_version"]), (11, 0, "arrivals-1"))
+        self.assertEqual((report["decisions"], report["fallbacks"], report["forecast"]["model_version"]), (11, 0, "arrivals-2"))
 
     def test_the_red_limit_for_one_busy_and_one_quiet_road(self):
         """Change 6, in SUMO: greens may last 300 s here, so a quiet road could wait that long."""

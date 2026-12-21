@@ -201,15 +201,19 @@ def build(directories, workers: int = 1) -> Dataset:
     runs = [run for run, _ in results]
     if len({run["run_id"] for run in runs}) != len(runs):
         raise ValueError("the same run was given twice")
-    if len({tuple(run["lanes"]) for run in runs}) != 1:
-        raise ValueError("all runs must use the same network")
+    # Runs may come from several networks (decision 0024): ``lane`` is then the place of the lane's id among
+    # the ids of all of them, which with the run says which lane it is. With one network nothing changes.
+    lanes = sorted({lane for run in runs for lane in run["lanes"]})
+    place = {lane: i for i, lane in enumerate(lanes)}
+    for run, part in results:
+        part["lane"] = np.array([place[lane] for lane in run["lanes"]], dtype=np.int16)[part["lane"]]
     arrays = {name: np.concatenate([part[name] for _, part in results]) for name in ARRAYS if name != "run"}
     arrays["run"] = np.repeat(np.arange(len(runs), dtype=np.int16), [run["rows"] for run in runs])
     seeds = sorted({run["seed"] for run in runs})
     return Dataset(arrays, {
         "format": FORMAT, "data_sha256": data_hash(arrays), "rows": len(arrays["seed"]),
         "seeds": {split: [seed for seed in seeds if split_of(seed) == split] for split in DEVELOPMENT},
-        "features": list(FEATURES), "targets": list(TARGETS), "lanes": runs[0]["lanes"],
+        "features": list(FEATURES), "targets": list(TARGETS), "lanes": lanes,
         "interval_s": INTERVAL_S, "block_s": BLOCK_S, "horizon_s": HORIZON_S, "warm_up_s": WARM_UP_S,
         "software": {"python": platform.python_version(), "numpy": np.__version__,
                      "sumo": sorted({run["sumo_version"] for run in runs})},

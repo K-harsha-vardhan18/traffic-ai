@@ -68,9 +68,10 @@ class RoadFacts(unittest.TestCase):
         incoming = [(lane, edge) for edge in network.findall("edge") if edge.get("to") in ("J1", "J2") for lane in edge]
         self.assertEqual(lane_facts(network, incoming), {
             "J1_J2_0": {"intersection_id": "J2", "length_m": 100.0, "fed_by": [
-                {"lane_id": "N_J1_0", "movement": "left"}, {"lane_id": "W_J1_0", "movement": "straight"}]},
-            "N_J1_0": {"intersection_id": "J1", "length_m": 80.0, "fed_by": []},
-            "W_J1_0": {"intersection_id": "J1", "length_m": 90.5, "fed_by": []}})
+                {"lane_id": "N_J1_0", "movement": "left"}, {"lane_id": "W_J1_0", "movement": "straight"}],
+                        "movements": ["straight"]},
+            "N_J1_0": {"intersection_id": "J1", "length_m": 80.0, "fed_by": [], "movements": ["left"]},
+            "W_J1_0": {"intersection_id": "J1", "length_m": 90.5, "fed_by": [], "movements": ["straight"]}})
 
 
 class SignalFacts(unittest.TestCase):

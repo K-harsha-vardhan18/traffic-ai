@@ -37,7 +37,10 @@ export function SignalHeads({ state }: { state: string }) {
 /** "W_J1_0" -> "W", "J2_J1_0" -> "from J2": the approach a lane comes from. */
 export function approachLabel(laneId: string): string {
   const from = laneId.split('_')[0];
-  return /^J\d+$/.test(from) ? `from ${from}` : from;
+  const lane = Number(laneId.slice(laneId.lastIndexOf('_') + 1));
+  const road = /^J\d+$/.test(from) ? `from ${from}` : from;
+  // Roads with several lanes (the grid's left-turn lanes, decision 0024): name every lane after the first.
+  return lane > 0 ? `${road} · lane ${lane + 1}` : road;
 }
 
 /** Green / yellow / red pill for an intersection's congestion level (decision 0011). */

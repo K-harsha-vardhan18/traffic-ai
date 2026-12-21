@@ -19,11 +19,13 @@ from . import demand as demand_model, vehicles as vehicle_model
 from .baselines import settings_of
 from .controllers import ControllerConfig, controller_class
 from .demand import Demand, DemandProfile, parse_profile
-from .network import NetworkSpec, route_choices
+from .network import NetworkSpec, lane_shares
 
 FORMAT = "traffic-ai/scenario@1"             # one constant demand rate
 FORMAT_2 = "traffic-ai/scenario@2"           # also allows demand.profile (decision 0012)
 FORMAT_3 = "traffic-ai/scenario@3"           # also allows demand.vehicle_shares (decision 0015)
+FORMAT_4 = "traffic-ai/scenario@4"           # also allows network.turn_lanes and network.turn_share (decision 0024)
+FORMATS = (FORMAT, FORMAT_2, FORMAT_3, FORMAT_4)
 SCENARIO_DIR = Path(__file__).parent / "scenarios"
 GENERATORS = {"grid"}
 
@@ -99,6 +101,7 @@ _REQUIRED = {"format", "id", "network", "demand", "seed", "duration_s", "step_le
 _DEMAND_KEYS = {"vehicles_per_hour_per_entry"}
 _NETWORK_KEYS = {"id", "generator", "rows", "columns", "spacing_m", "arm_length_m",
                  "boundary_length_m", "lanes_per_direction", "speed_mps"}
+_NETWORK_KEYS_4 = _NETWORK_KEYS | {"turn_lanes", "turn_share"}
 _NETWORK_REQUIRED = {"id", "generator", "rows", "columns"}
 _CONTROLLER_KEYS = {"type", "interval_s", "min_green_s", "max_green_s"}
 
@@ -119,18 +122,18 @@ def parse_scenario(text: str, expected_id: str | None = None) -> Config:
     import yaml
     data = yaml.safe_load(text)
     _check_keys("scenario", data, _TOP_KEYS, _REQUIRED)
-    if data["format"] not in (FORMAT, FORMAT_2, FORMAT_3):
-        raise ValueError(f"unsupported scenario format {data['format']!r}; expected {FORMAT!r}, {FORMAT_2!r} or {FORMAT_3!r}")
+    if data["format"] not in FORMATS:
+        raise ValueError(f"unsupported scenario format {data['format']!r}; expected one of {list(FORMATS)}")
     if expected_id is not None and data["id"] != expected_id:
         raise ValueError(f"scenario id {data['id']!r} does not match file name {expected_id!r}")
-    _check_keys("network", data["network"], _NETWORK_KEYS, _NETWORK_REQUIRED)
+    _check_keys("network", data["network"], _NETWORK_KEYS_4 if data["format"] == FORMAT_4 else _NETWORK_KEYS, _NETWORK_REQUIRED)
     network = dict(data["network"])
     if network.pop("generator") not in GENERATORS:
         raise ValueError(f"network generator must be one of {sorted(GENERATORS)}")
     profile = shares = None
     if data["format"] != FORMAT and isinstance(data["demand"], dict) and "profile" in data["demand"]:
         # A profile or a constant rate, not both.
-        _check_keys("demand", data["demand"], {"profile", "vehicle_shares"} if data["format"] == FORMAT_3 else {"profile"})
+        _check_keys("demand", data["demand"], {"profile", "vehicle_shares"} if data["format"] in (FORMAT_3, FORMAT_4) else {"profile"})
         profile = parse_profile(data["demand"]["profile"])
         if "vehicle_shares" in data["demand"]:
             shares = data["demand"]["vehicle_shares"]
@@ -184,15 +187,16 @@ def average_lane_vph(config: Config) -> dict[str, float]:
 
     From the scenario's ranges and routes only; the seed is not used (decision 0020)."""
     entries = demand_model.entry_routes(config.network)
+    weights = demand_model.entry_weights(config.network)
     profile = config.demand_profile
     per_entry = profile.average_vph(config.duration, len(entries)) if profile else config.demand_vph
     roads: dict[str, float] = {}
-    for routes in entries.values():
-        for route in routes:
+    for entry, routes in entries.items():
+        for route, weight in zip(routes, weights[entry]):
             for road in route[:-1]:
-                roads[road] = roads.get(road, 0.0) + per_entry / len(routes)
-    lanes = config.network.lanes_per_direction
-    return {f"{road}_{i}": flow / lanes for road, flow in sorted(roads.items()) for i in range(lanes)}
+                roads[road] = roads.get(road, 0.0) + per_entry * weight
+    lanes, shares = config.network.lanes_per_road, lane_shares(config.network)
+    return {f"{road}_{i}": flow * shares[f"{road}_{i}"] for road, flow in sorted(roads.items()) for i in range(lanes)}
 
 
 def drawn_demand(config: Config) -> Demand:
@@ -228,16 +232,13 @@ def scheduled_vehicles(config: Config) -> list[tuple[float, tuple[str, ...], str
 
 def _constant_arrivals(config: Config) -> list[tuple[float, tuple[str, ...]]]:
     rng = random.Random(config.seed)
-    choices = route_choices(config.network)
-    entries = {}
-    for route in choices:
-        entries.setdefault(route[0], []).append(route)
+    pick = demand_model.route_picker(config.network)
     vehicles = []
     rate = config.demand_vph / 3600
-    for entry, routes in sorted(entries.items()):
+    for entry in demand_model.entry_routes(config.network):
         time = rng.expovariate(rate)
         while time < config.duration:
-            vehicles.append((time, rng.choice(routes)))
+            vehicles.append((time, pick(rng, entry)))
             time += rng.expovariate(rate)
     return sorted(vehicles)
 

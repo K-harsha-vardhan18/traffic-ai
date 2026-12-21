@@ -78,6 +78,10 @@ class Junction:
         """The share of the lane's cars that must give way on this green."""
         return sum(m["share"] for k, m in self.movements[lane] if self.states[phase][k] == "g")
 
+    def has_priority(self, phase: int, lane: str) -> bool:
+        """Some of the lane's cars may go on this green without giving way."""
+        return any(self.states[phase][k] == "G" for k, _ in self.movements[lane])
+
 
 def _junctions(network: NetworkInfo) -> dict[str, Junction]:
     if not network.signals:
@@ -98,7 +102,13 @@ def saturation_vph(giving_way: float, green_s: float = 30.0) -> float:
 
 def webster_greens(junction: Junction, flows_vph: Mapping[str, float], shortest_s: float, longest_s: float) -> dict[int, int]:
     """Whole seconds of green per green phase, from Webster's formula for the cycle with the least delay."""
-    needed = {i: max([flows_vph.get(lane, 0.0) / saturation_vph(junction.giving_way(i, lane)) for lane in lanes], default=0.0)
+    # A lane that has a green of its own (a left-turn lane, decision 0024) counts there, not also where it
+    # may only turn when the oncoming road is clear.
+    def counted(i: int, lane: str) -> bool:
+        return junction.has_priority(i, lane) or not any(junction.has_priority(j, lane) for j in junction.greens)
+
+    needed = {i: max([flows_vph.get(lane, 0.0) / saturation_vph(junction.giving_way(i, lane)) for lane in lanes if counted(i, lane)],
+                     default=0.0)
               for i, lanes in junction.served.items()}
     lost = sum(d for i, d in enumerate(junction.durations) if i not in junction.greens) + START_DELAY_S * len(junction.greens)
     total = sum(needed.values())

@@ -56,8 +56,9 @@ can contain partial observations; inspect summary status before consuming them.
 ## Scenario configs
 
 Every run is driven by a YAML scenario config. Registered scenarios live in
-src/traffic_simulation/scenarios/ (`low`, `medium`, `high`, `varied`); the file name must equal
-its `id`. API runs should only use registered names (see docs/interfaces.md).
+src/traffic_simulation/scenarios/ (`low`, `medium`, `high` and `varied` on the corridor; `grid`, 12
+signals with turn lanes); the file name must equal its `id`. API runs should only use registered names
+(see docs/interfaces.md).
 
 ```yaml
 format: traffic-ai/scenario@1
@@ -90,6 +91,27 @@ Parsing is strict: unknown or missing keys, a different `format`, an unknown net
 controller, and non-whole step counts are rejected before SUMO starts. metadata.json
 records the effective config (after CLI overrides) and the YAML file's SHA-256.
 
+### Turn lanes and turning traffic (decision 0024)
+Format `traffic-ai/scenario@4` adds two network options; `grid.yaml` uses both:
+
+```yaml
+network:
+  rows: 3
+  columns: 4
+  turn_lanes: true      # two lanes per road: lane 0 straight and right, lane 1 only left
+  turn_share: 0.3       # at every junction 30% of the cars that have not turned yet turn
+```
+
+- With `turn_lanes`, every turn leads into both lanes of the next road, so SUMO puts each car into the lane of
+  its next turn before the sensors see it (lane changes after the advance sensor: under 3%). SUMO then adds a
+  protected 6 s left-turn green after each through green: 4 greens per junction, each followed by yellow
+  and all-red. `metadata.json` gives every lane its turns (`lanes.*.movements`), and the movement shares
+  say which lane of the next road the cars of each turn take.
+- With `turn_share`, each car turns at most once, half of them left and half right, then drives straight
+  to the edge. Without it, routes are those of decision 0003: cars from the west and east drive straight,
+  cars from the north and south may turn at their first junction.
+- Without these options every network, route file and result is as before.
+
 ### Random, time-varying demand (decision 0012)
 
 `low`, `medium` and `high` have one constant rate and serve as regression and demo scenarios.
@@ -116,6 +138,8 @@ anything on a test seed; `require_development(seeds)` raises an error for them.
 ```powershell
 # 80 one-hour runs: every training and tuning seed, with fixed signals and with random green times.
 .venv\Scripts\python.exe -m traffic_simulation.collect --output artifacts/forecast-runs --workers 8
+# The same on the 12-signal grid (about 40 min with 10 processes, 2.4 GB):
+.venv\Scripts\python.exe -m traffic_simulation.collect --scenario grid --output artifacts/forecast-runs-grid --workers 10
 ```
 
 It keeps only metadata.json, detectors.jsonl, signals.jsonl and summary.json per run (about 0.5 GB in
@@ -222,9 +246,10 @@ earlier results reproduce exactly. Default corridor geometry: 300 m spacing, 250
 north/south arms, W/E boundaries 300 m from the outer junctions, one lane per direction
 at 13.89 m/s.
 
-Every incoming lane of every signalized junction is measured (4 x lanes per direction x
-junctions; 12 for the corridor, 48 for 3 x 4), excluding internal and boundary-outbound
-lanes. Mapping uses compiled edge `to` attributes, not lane-name guessing.
+Every incoming lane of every signalized junction is measured (4 x lanes per road x
+junctions; 12 for the corridor, 96 for `grid`), excluding internal and boundary-outbound
+lanes. Mapping uses compiled edge `to` attributes, not lane-name guessing. Lane and signal values come
+from SUMO subscriptions, one round trip per step (a step on `grid` takes about 30 ms).
 
 netconvert receives 30 s green, 3 s yellow, 2 s all-red settings. Its generated static
 phases (including any protected turns) are exported to phases.json. Each array index is
@@ -358,5 +383,6 @@ No calibrated traffic model, pedestrian traffic, real-road signal safety guarant
 ML, optimization, database or HTTP integration. GUI inspection confirms movement, not
 real-world timing calibration or safety. Only regular grids are generated (no irregular
 spacing, one-way streets, or per-approach lane counts), and demand on larger grids is
-uncalibrated. Python/SUMO versions are not locked.
+uncalibrated. Turn lanes run the full length of the road (no short turn bays), so a long left-turn
+queue never blocks through traffic, and a car turns at most once. Python/SUMO versions are not locked.
 High-demand runs can produce large diagnostic files.

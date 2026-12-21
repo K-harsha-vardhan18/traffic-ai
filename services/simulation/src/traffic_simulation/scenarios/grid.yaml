@@ -1,0 +1,49 @@
+# A 12-signal grid with turn lanes and the random demand of `varied` (format: traffic-ai/scenario@4,
+# decisions 0012, 0015 and 0024). The ranges below are drawn per run, and per entry, from its seed;
+# seed lists: traffic_simulation/seeds.py.
+format: traffic-ai/scenario@4
+id: grid
+description: "12 signals (3 x 4) with left-turn lanes; random demand that changes over time at each of its 14 entries, as in varied"
+network:
+  id: grid-3x4-turns
+  generator: grid
+  rows: 3
+  columns: 4                           # 3 x 4 = 12 signalized junctions, 300 m apart
+  spacing_m: 300
+  arm_length_m: 250
+  boundary_length_m: 300
+  lanes_per_direction: 1
+  speed_mps: 13.89
+  turn_lanes: true                     # lane 0 straight and right, lane 1 left only; protected left greens
+  turn_share: 0.3                      # at every junction 30% of the cars that have not turned yet turn, half left, half right
+demand:
+  profile:
+    base_vph_per_entry: [100, 300]     # one draw per entry
+    peak:                              # one per run, for all entries
+      factor: [1.5, 2.5]
+      centre_fraction: [0.3, 0.7]      # of the run's duration
+      width_s: [600, 1500]             # start to end
+    surges:                            # each multiplies one random entry's rate
+      count: [0, 3]
+      factor: [1.5, 3.0]
+      start_fraction: [0.0, 0.9]
+      duration_s: [60, 180]
+    incidents:                         # a broken-down car blocks a lane
+      count: [0, 1]
+      start_fraction: [0.1, 0.8]
+      duration_s: [120, 300]
+      position_fraction: [0.3, 0.7]    # along a random road leading into a signal
+  vehicle_shares:                      # one draw per run and type; all others are cars
+    truck: [0.04, 0.12]                # types: traffic_simulation/vehicles.py
+    bus: [0.01, 0.03]
+    cautious: [0.1, 0.3]
+    quick: [0.1, 0.3]
+seed: 1001                             # the first training seed
+duration_s: 3600
+step_length_s: 1
+time_to_teleport_s: -1
+controller:
+  type: fixed_time
+  interval_s: 5
+  min_green_s: 5
+  max_green_s: 60

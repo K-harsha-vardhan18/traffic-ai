@@ -25,7 +25,7 @@ MEDIUM = (SCENARIO_DIR / "medium.yaml").read_text(encoding="utf-8")
 
 class ScenarioConfigTests(unittest.TestCase):
     def test_registry_scenarios_load(self):
-        self.assertEqual(available_scenarios(), ["high", "low", "medium", "varied"])
+        self.assertEqual(available_scenarios(), ["grid", "high", "low", "medium", "varied"])
         demand = {name: load_scenario(name).demand_vph for name in ("low", "medium", "high")}
         self.assertEqual(demand, {"low": 180, "medium": 600, "high": 1200})
         config = load_scenario("medium")
@@ -71,7 +71,7 @@ class ScenarioConfigTests(unittest.TestCase):
             "unknown controller key": MEDIUM.replace("controller:\n", "controller:\n  gain: 2\n"),
             "missing seed": MEDIUM.replace("seed: 42\n", ""),
             "missing controller type": MEDIUM.replace("  type: fixed_time\n", ""),
-            "wrong format": MEDIUM.replace("traffic-ai/scenario@1\nid", "traffic-ai/scenario@4\nid"),
+            "wrong format": MEDIUM.replace("traffic-ai/scenario@1\nid", "traffic-ai/scenario@5\nid"),
             "network as a string": yaml.safe_dump(yaml.safe_load(MEDIUM) | {"network": "corridor-3"}),
             "unknown generator": MEDIUM.replace("generator: grid", "generator: osm"),
             "unknown network key": MEDIUM.replace("  rows: 1\n", "  rows: 1\n  diagonal: true\n"),

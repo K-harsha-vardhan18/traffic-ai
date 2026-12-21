@@ -105,6 +105,64 @@ class SameAsTheReference(unittest.TestCase):
         self.assertEqual(more, (2 * 3 + 5) * 10 + 0 + .5 + 1.5 * 8)
 
 
+class Neighbourhoods(unittest.TestCase):
+    """Decision 0024: every junction is scored on its own lanes and those next to them, all in one calculation."""
+    NETWORK = SameAsTheReference.NETWORK
+    STATES = SameAsTheReference.STATES
+
+    def case(self, rnd, model, seconds=40, plans=5):
+        start = {}
+        for name, item in self.NETWORK.lanes.items():
+            cars = rnd.uniform(0, item.length_m / 10)
+            start[name] = LaneStart(cars, rnd.uniform(0, cars), tuple(rnd.choice((0, .2, .5)) for _ in range(rnd.choice((0, 5)))))
+        arrivals = np.array([[rnd.choice((0, .1, .6)) for _ in model.lanes] for _ in range(seconds)])
+        programs = {name: (states, np.array([[rnd.randrange(len(states)) for _ in range(plans)] for _ in range(seconds // 5)]).repeat(5, axis=0))
+                    for name, states in self.STATES.items()}
+        return start, programs, arrivals
+
+    def test_one_block_of_every_lane_is_the_whole_model(self):
+        rnd, model = random.Random(5), PlanModel(self.NETWORK, P)
+        both = model.part_of([("a", model.lanes), ("b", list(reversed(model.lanes)))])
+        for _ in range(20):
+            start, programs, arrivals = self.case(rnd, model)
+            weights = np.array([rnd.choice((1.0, 2.5)) for _ in model.lanes])
+            whole = model.delay(start, programs, arrivals, np.full(4, .1), weights)
+            by_block = both.delay_by_block(start, {"a": programs, "b": programs}, arrivals, np.full(4, .1), weights)
+            np.testing.assert_allclose(by_block, [whole, whole], rtol=1e-12)
+
+    def test_cars_that_leave_a_block_always_find_room(self):
+        """W sends 70% of its cars to M, which is full and red: alone in its block, W does not see that."""
+        model = PlanModel(self.NETWORK, P)
+        alone = PlanModel(Network({"W": lane("W", "J1", [(0, .7, None), (1, .3, None)])}), P)
+        start = {name: LaneStart(10, 10) for name in model.lanes} | {"M": LaneStart(6, 6)}
+        programs = {"J1": (["GGrr"], np.zeros((30, 1), dtype=int)), "J2": (["rrr"], np.zeros((30, 1), dtype=int))}
+        arrivals, only_w = np.zeros((30, 4)), np.array([float(name == "W") for name in model.lanes])
+        part = model.part_of([("W", ["W"]), ("W and M", ["W", "M"])])
+        by_block = part.delay_by_block(start, {"W": programs, "W and M": programs}, arrivals, weights=only_w)[:, 0]
+        self.assertEqual(by_block[0], alone.delay({"W": start["W"]}, {"J1": programs["J1"]}, np.zeros((30, 1)))[0])
+        self.assertGreater(by_block[1], by_block[0] + 50)
+
+    def test_the_neighbourhood_of_a_junction(self):
+        """J1's own lanes, and M, which they feed; J2's own lanes, and W and N, which feed M."""
+        item = Planner(PlanModel(self.NETWORK, P), {"J1": Junction(crossing("WN")), "J2": Junction(crossing("MS"))}, Limits(5, 60, 120), 60)
+        self.assertEqual(item._near, {"J1": ["W", "N", "M"], "J2": ["W", "N", "M", "S"]})
+
+    def test_each_junction_assumes_its_neighbours_keep_their_last_plan(self):
+        """Both junctions decide at once, from the plans made 5 s before: the same as deciding one at a time
+        when the other's choice does not change its plan."""
+        network = Network({item.id: item for item in (
+            lane("A", "J1", [(0, 1.0, None)]), lane("B", "J1", [(1, 1.0, None)]),
+            lane("C", "J2", [(0, 1.0, None)]), lane("D", "J2", [(1, 1.0, None)]))})
+        junctions = {"J1": Junction(crossing("AB")), "J2": Junction(crossing("CD"))}
+        together = Planner(PlanModel(network, P), junctions, Limits(5, 60, 120), 60)
+        signals = {"J1": Signal(0, 20, 10), "J2": Signal(0, 20, 10)}
+        chosen = together.decide(100, signals, situation(together, {"A": 1, "B": 8, "C": 8, "D": 0}, arrivals={"C": .4}))
+        for name in junctions:
+            alone = planner("AB")
+            own = {"J1": {"A": 1, "B": 8}, "J2": {"A": 8, "B": 0}}[name]
+            self.assertEqual(chosen[name], decide(alone, queues=own, arrivals={"A": .4} if name == "J2" else None))
+
+
 class Choices(unittest.TestCase):
     def test_nobody_waits_elsewhere(self):
         self.assertGreater(decide(planner(), queues={"A": 5}, arrivals={"A": .3}), DECISION_S)

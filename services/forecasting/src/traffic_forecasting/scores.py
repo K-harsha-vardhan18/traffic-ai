@@ -43,11 +43,13 @@ def _group(prediction: Prediction, actual: np.ndarray, simple: dict[str, np.ndar
 
 
 def score(prediction: Prediction, targets: np.ndarray, features: np.ndarray, seeds: np.ndarray,
-          controllers: np.ndarray) -> dict[str, Any]:
-    """Errors in vehicles until each horizon. ``targets`` are arrivals per block, as in the dataset."""
+          controllers: np.ndarray, scenarios: np.ndarray | None = None) -> dict[str, Any]:
+    """Errors in vehicles until each horizon. ``targets`` are arrivals per block, as in the dataset.
+    With ``scenarios``, also for each scenario (``scenario:<id>``; decision 0024)."""
     actual, simple = np.cumsum(targets, axis=1).astype(float), simple_forecasts(features)
     entry = _column(features, "is_entry") == 1
-    groups = {"all": np.ones(len(seeds), dtype=bool),
+    by_scenario = {} if scenarios is None else {f"scenario:{name}": scenarios == name for name in sorted(set(scenarios.tolist()))}
+    groups = {"all": np.ones(len(seeds), dtype=bool), **(by_scenario if len(by_scenario) > 1 else {}),
               **{name: controllers == name for name in sorted(set(controllers.tolist()))},
               "entry_roads": entry, "between_junctions": ~entry, "long_queues": _column(features, "queue") >= LONG_QUEUE}
     last = len(HORIZONS_S) - 1

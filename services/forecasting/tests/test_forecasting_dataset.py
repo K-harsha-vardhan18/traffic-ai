@@ -127,8 +127,16 @@ class FeaturesByHand(unittest.TestCase):
             self.assertGreater(middle[f"turning_{name}"], 0)
         self.assertEqual((middle["is_entry"], middle["green"], middle["time_in_signal_s"]), (0, 0, 1))     # yellow is not green
         self.assertTrue(all(np.isnan(rows["W_J1_0"][n]) for n in FEATURES if n.startswith(("straight_", "turning_"))))
-        for lane in LANES:                                                                  # entries only
-            self.assertEqual((rows[lane]["entered_60s"], rows[lane]["entered_300s"]), (6 * 12, 6 * 60))
+        for lane in LANES:                  # entries only, per entry road: W, N1 and S1 (decision 0024)
+            self.assertEqual((rows[lane]["entered_60s"], rows[lane]["entered_300s"]), (6 * 12 / 3, 6 * 60 / 3))
+
+    def test_left_turn_lanes(self):
+        """Decision 0024: a lane that only turns left says so; older road facts without turns count as not."""
+        facts = {lane: fact | {"movements": ["left"] if lane == "N1_J1_0" else ["right", "straight"]} for lane, fact in FACTS.items()}
+        builder = FeatureBuilder(facts)
+        column = FEATURES.index("left_only")
+        self.assertEqual(dict(zip(builder.lanes, builder._left_only.tolist())), {lane: lane == "N1_J1_0" for lane in LANES})
+        self.assertTrue((self.feed(120)["N1_J1_0"]["left_only"] == 0) and column >= 0)
 
     def test_queue_growth(self):
         # Red all the time: one vehicle per interval arrives and queues up, from t = 60 s.
@@ -310,9 +318,17 @@ class Files(Temporary):
     def test_unusable_sets_of_runs(self):
         run = write_run(self.root / "a")
         other = write_run(self.root / "b", seed=1002, facts={k: v for k, v in FACTS.items() if v["fed_by"] == []})
-        for message, runs in {"no runs": [], "given twice": [run, run], "same network": [run, other]}.items():
+        for message, runs in {"no runs": [], "given twice": [run, run]}.items():
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 build(runs)
+        # Runs of different networks (decision 0024): ``lane`` points into the ids of all their lanes.
+        both, alone = build([run, other]), build([run])
+        self.assertEqual(both.document["lanes"], alone.document["lanes"])       # the other's lanes are some of these
+        names = np.array(both.document["lanes"])
+        for k, entry in enumerate(both.document["runs"]):
+            rows = both.arrays["run"] == k
+            own = sorted(FACTS) if entry["seed"] == 1001 else sorted(k for k, v in FACTS.items() if v["fed_by"] == [])
+            self.assertEqual(sorted(set(names[both.arrays["lane"][rows]].tolist())), own)
         with self.assertRaisesRegex(ValueError, "too short"):
             build([write_run(self.root / "c", duration=115)])
 
