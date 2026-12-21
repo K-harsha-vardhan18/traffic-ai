@@ -44,6 +44,11 @@ uses the last minute. controller.json says how often that happened, which foreca
 decisions took (about 0.1 s on the corridor, 0.35 s on `grid`: 12 junctions with 4 greens each; in an API run
 in Docker about 0.5 s on `grid`, so it runs at about 5 times real time there).
 
+Under spillback (decision 0025, scenario `grid-jam`: the grid with 400-600 cars per hour at each entry) it keeps
+jams local on every tuning seed: at most two roads in a row fill up, against up to 12 with `actuated` and
+`reactive`. On delay it is level with `webster` there (239 s against 234 s, not certain either way), because
+most of the delay is cars waiting to enter a network that runs at capacity.
+
 ## The queueing model
 
 ```python

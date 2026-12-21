@@ -25,7 +25,7 @@ MEDIUM = (SCENARIO_DIR / "medium.yaml").read_text(encoding="utf-8")
 
 class ScenarioConfigTests(unittest.TestCase):
     def test_registry_scenarios_load(self):
-        self.assertEqual(available_scenarios(), ["grid", "high", "low", "medium", "varied"])
+        self.assertEqual(available_scenarios(), ["grid", "grid-jam", "high", "low", "medium", "varied"])
         demand = {name: load_scenario(name).demand_vph for name in ("low", "medium", "high")}
         self.assertEqual(demand, {"low": 180, "medium": 600, "high": 1200})
         config = load_scenario("medium")

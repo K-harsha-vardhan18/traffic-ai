@@ -117,7 +117,7 @@ Goal: Turn forecasts into mathematically justified signal-timing decisions.
 Goal: Show the architecture supports more than a tiny simulation.
 
 26. **Expand to 10+ intersections** — larger configurable network with turning movements and travel times. *Done when:* same controller runs on at least 10 connected signals. (Decision 0024: the `grid` scenario, 12 signals with turn lanes; the forecast model keeps learning from mixed traffic only, decided 2026-12-20.)
-27. **Test network-wide coordination** — does congestion propagate, how does the controller respond. *Done when:* controller evaluated under at least one spillback scenario.
+27. **Test network-wide coordination** — does congestion propagate, how does the controller respond. *Done when:* controller evaluated under at least one spillback scenario. (Decision 0025: the scenario `grid-jam`, the grid with 400-600 cars per hour at each entry, chosen 2026-12-21; `compare` measures how far jams spread.)
 
 ## Phase 8 — Evaluation and GitHub release
 Goal: Prove performance and make it easy for anyone to explore.

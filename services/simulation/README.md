@@ -57,7 +57,8 @@ can contain partial observations; inspect summary status before consuming them.
 
 Every run is driven by a YAML scenario config. Registered scenarios live in
 src/traffic_simulation/scenarios/ (`low`, `medium`, `high` and `varied` on the corridor; `grid`, 12
-signals with turn lanes); the file name must equal its `id`. API runs should only use registered names
+signals with turn lanes; `grid-jam`, the same grid with 400-600 instead of 100-300 cars per hour at each entry,
+the spillback scenario of decision 0025); the file name must equal its `id`. API runs should only use registered names
 (see docs/interfaces.md).
 
 ```yaml
@@ -216,7 +217,10 @@ programs, which forecast it used, and how long its decisions took.
 per car, the difference to `fixed_time` with a 95% interval, the longest wait, the share of cars that wait
 over 5 minutes, the longest red while a car waited, spillbacks, green into a full road (lane-seconds per hour
 in which a lane had green and a waiting car while a road behind its junction was full, decision 0022,
-`traffic_simulation.fullroads`), fallbacks (decisions that failed, decision 0023), collisions and teleports. A second table has
+`traffic_simulation.fullroads`), how a jam spreads (decision 0025, `traffic_simulation.spread`: lane-seconds per
+hour in which roads between junctions and entry roads were full, spillbacks passed on from a full road to a lane
+that feeds it, and the longest chain of roads that filled up one after the other), fallbacks (decisions that
+failed, decision 0023), collisions and teleports. A second table has
 the delay and the longest wait per road where cars enter, so that nobody's gain hides somebody's loss
 (change 6). Everything is also in `comparison.json`. Delay is time lost compared with driving freely, plus the time
 spent waiting to enter; cars still on their way at the end count too. Test seeds are refused: the final
