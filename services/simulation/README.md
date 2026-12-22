@@ -246,7 +246,9 @@ adds the report of `traffic_forecasting.final_test`.
 
 `run --final --this-is-the-final-comparison` is the final comparison: the 20 test seeds, the whole plan, each
 scenario for its full duration, once (decision 0026). It runs only from a committed working tree and records the
-commit; write it under `artifacts/` (ignored by git) and copy the finished report into `docs/results/`.
+commit; write it under `artifacts/` (ignored by git) and copy the finished report into `docs/results/`. It was
+made on 2026-12-21/22: [docs/results/step-28/report.md](../../docs/results/step-28/report.md). Do not run it
+again; the test seeds are used up. Fixes to how results are shown go through `report --from`.
 
 ## Network and reproducibility
 

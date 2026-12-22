@@ -27,7 +27,7 @@ These changes address known limitations. They are **not** approved work. Each on
 | 8 | Strong baselines (Webster, actuated, Max-Pressure) | before 22 | **implement** (2026-12-15); done with step 22 (decision 0020) |
 | 9 | Turn lanes and turn phases | before 21, built by 26 | **implement** (2026-12-15): the queueing model handles any number of lanes and green phases (step 21); the generator options `turn_lanes` and `turn_share` and the `grid` scenario are built in step 26 (decision 0024) |
 | 10 | Driver and vehicle variety | before 18 | **implement** (2026-12-14); done (decision 0015) |
-| 11 | Second driving model (Krauss vs IDM) | before 28 | **implement** (2026-12-21): built with step 28; a prototype on `varied` (5 tuning seeds, nothing retuned) ran cleanly under IDM with nearly the same ranking |
+| 11 | Second driving model (Krauss vs IDM) | before 28 | **implement** (2026-12-21): built with step 28; a prototype on `varied` (5 tuning seeds, nothing retuned) ran cleanly under IDM with nearly the same ranking; in the final run the order stayed the same on `grid` and `grid-jam`, and on `varied` two pairs that are level swapped (decision 0026) |
 
 **Change 2 — Sensor-only data.** Controllers and ML see only what real detectors measure (counts, occupancy, speed), not SUMO's exact queues. The full work description and "Done when" are in step 17a. *If skipped:* steps 18-25 use exact simulator state, results must be described as "with perfect information", the sensor-only rule in `CLAUDE.md` must be removed, and change 7 is dropped.
 
@@ -125,7 +125,7 @@ Goal: Show the architecture supports more than a tiny simulation.
 ## Phase 8 — Evaluation and GitHub release
 Goal: Prove performance and make it easy for anyone to explore.
 
-28. **Build experiment comparison** — fixed-time, reactive, predictive under matched demand and seeds. *Done when:* comparison tables and charts generate automatically.
+28. **Build experiment comparison** — fixed-time, reactive, predictive under matched demand and seeds. *Done when:* comparison tables and charts generate automatically. (Decision 0026, choice A: `python -m traffic_simulation.experiment` runs all six controllers on `varied`, `grid` and `grid-jam` under Krauss and IDM and writes the tables, charts and a list of where `predictive` does not clearly win; the final run on the 20 test seeds, made once, is in `docs/results/step-28/`.)
 29. **Add a browser demo mode** — load recorded results without a live SUMO backend. *Done when:* a visitor can explore the dashboard without installing anything.
 30. **Finalize GitHub release** — automated tests, setup instructions, architecture diagram, screenshots, demo video. *Done when:* a fresh checkout reproduces a benchmark and the README links to a working demo.
 

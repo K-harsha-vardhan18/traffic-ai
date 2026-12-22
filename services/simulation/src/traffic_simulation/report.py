@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 import html
 import math
+import statistics
 from typing import Any
 
 from .compare import mean_and_interval, summarize
@@ -72,10 +73,22 @@ def analyse(runs: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, dict[str, 
                 "seeds": sorted({run["seed"] for run in own}), "rows": rows,
                 "rank": {row["controller"]: i + 1 for i, row in enumerate(rows)},
                 "subject_vs": dict(sorted(versus.items(), key=lambda kv: kv[1]["mean_s"])),
-                "subject_decision_ms": None if not decision else {
-                    "mean": round(sum(d["mean"] for d in decision) / len(decision), 1),
-                    "p99_highest": max(d["p99"] for d in decision), "longest": max(d["longest"] for d in decision)}}
+                "subject_decision_ms": decision_time(decision)}
     return result
+
+
+# A "decision" longer than this is not time spent deciding: the process was stopped (the computer slept).
+PAUSE_MS = 60_000
+
+
+def decision_time(decision: Sequence[Mapping[str, float]]) -> dict[str, Any] | None:
+    """The subject's time per decision over its runs: the median run, so one stopped run does not swamp it."""
+    if not decision:
+        return None
+    unpaused = [d["longest"] for d in decision if d["longest"] <= PAUSE_MS]
+    return {"runs": len(decision), "median_mean": round(statistics.median(d["mean"] for d in decision), 1),
+            "median_p99": round(statistics.median(d["p99"] for d in decision), 1),
+            "paused_runs": len(decision) - len(unpaused), "longest_unpaused": max(unpaused) if unpaused else None}
 
 
 def rank_changes(analysis: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
@@ -293,9 +306,15 @@ def markdown(header: Mapping[str, Any], analysis: Mapping[str, Mapping[str, Mapp
                               [[f"`{row['controller']}`", *_row_cells(row)] for row in part["rows"]], 1), ""]
             if part["subject_decision_ms"]:
                 d = part["subject_decision_ms"]
-                lines += [f"`{SUBJECT}` decision time: {d['mean']:.0f} ms on average (highest 99th percentile of a run "
-                          f"{d['p99_highest']:.0f} ms, longest {d['longest']:.0f} ms), measured while other runs shared the "
-                          f"machine, so longer than in a run on its own.", ""]
+                text = (f"`{SUBJECT}` decision time, median of its {d['runs']} runs: {d['median_mean']:,.0f} ms on average, "
+                        f"{d['median_p99']:,.0f} ms at the 99th percentile")
+                if d["longest_unpaused"] is not None:
+                    text += f"; longest decision {d['longest_unpaused']:,.0f} ms"
+                text += ". Measured while other runs shared the machine, so longer than in a run on its own."
+                if d["paused_runs"]:
+                    text += (f" {d['paused_runs']} of the runs include a pause of over {PAUSE_MS // 1000} s (the computer "
+                             f"slept), which is not time spent deciding; their averages are left in, so the median is used.")
+                lines += [text, ""]
     if forecast is not None:
         lines += ["## Forecast: final test", "", *forecast_lines(forecast)]
     comparisons = sum(len(part["subject_vs"]) for models in analysis.values() for part in models.values())

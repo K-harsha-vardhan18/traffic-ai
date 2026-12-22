@@ -72,7 +72,15 @@ class Analysis(unittest.TestCase):
                           krauss["subject_vs"]["fixed_time"]["verdict"]), (-23.33, 2, "no clear difference"))
         self.assertEqual((idm["subject_vs"]["actuated"]["mean_s"], idm["subject_vs"]["actuated"]["interval_s"],
                           idm["subject_vs"]["actuated"]["verdict"]), (11.0, 2.48, "worse"))
-        self.assertEqual(krauss["subject_decision_ms"], {"mean": 100.0, "p99_highest": 200.0, "longest": 300.0})
+        self.assertEqual(krauss["subject_decision_ms"], {"runs": 3, "median_mean": 100.0, "median_p99": 200.0,
+                                                         "paused_runs": 0, "longest_unpaused": 300.0})
+
+    def test_a_run_stopped_while_the_computer_slept_does_not_swamp_the_decision_time(self):
+        times = [{"mean": 100.0, "p99": 200.0, "longest": 300.0}, {"mean": 120.0, "p99": 220.0, "longest": 400.0},
+                 {"mean": 50_000.0, "p99": 210.0, "longest": 36_000_000.0}]
+        self.assertEqual(report.decision_time(times), {"runs": 3, "median_mean": 120.0, "median_p99": 210.0,
+                                                       "paused_runs": 1, "longest_unpaused": 400.0})
+        self.assertIsNone(report.decision_time([]))
 
     def test_rank_changes_and_cases_without_a_win(self):
         self.assertEqual(rank_changes(self.analysis), {"varied": [
@@ -115,6 +123,9 @@ class Analysis(unittest.TestCase):
         self.assertIn("![varied: average delay](charts/varied-delay.svg)", text)
         self.assertIn("| `actuated` | 2 | 118.3 s ± ", text)
         self.assertIn("There are 4 paired comparisons", text)
+        self.assertIn("`predictive` decision time, median of its 3 runs: 100 ms on average, 200 ms at the 99th percentile; "
+                      "longest decision 300 ms.", text)
+        self.assertNotIn("pause of over", text)
         self.assertIn("may not be quoted as results", text)
 
     def test_forecast_section(self):

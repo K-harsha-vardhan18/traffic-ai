@@ -160,6 +160,62 @@ about 30 minutes.
 7. CI replay: Docker job 524 passed, no skips, smoke and HTTP steps OK (the first image build hit a PyPI
    download timeout; the retry passed); Node job 36 passed, typecheck and build OK.
 
+## Results (final run)
+The full report, charts and every run are in `docs/results/step-28/` (`report.md`; `runs.jsonl` holds the
+720 runs, `summary.json` the analysis, `experiment.json` the plan and commit, `forecast_final_test.json` the
+forecast's final test).
+
+**How the run went.** Commit `6b94f13`, started 2026-12-21 18:53 with 12 in parallel. After 54 runs (the 40
+`predictive` runs on `grid-jam` and 14 on `grid`) one run failed in TraCI ("unpack requires a buffer of 3
+bytes", 22:54) and the experiment stopped; which run it was is not known, as its temporary directory was
+gone. The forecast's final test ran right after it, once, as planned. The experiment was then resumed from
+the same commit and plan, keeping the 54 saved runs, through a script outside the repository that only logs
+a failing run (none failed again). The computer slept from 01:29 to 14:39 during the resume, which paused
+it; it finished on 2026-12-22 at 15:50. Runs are deterministic and no controller reads the clock, so the
+results equal one uninterrupted run. Only the measured time per decision is affected: eight `varied`/Krauss
+runs each contain a "decision" of about 10 hours (the sleep), and the runs after waking were slowed down. So
+after the final run, and changing only how that figure is summarised, the report gives the median run and
+says how many runs contain a pause of over 60 s (`report.decision_time`, tested); it was rebuilt with
+`experiment report --from`, without simulating again.
+
+**Checks on the data.** 720 runs, each once; on every seed every controller got the same vehicles under each
+driving model. `predictive` had no fallbacks. Teleports 1 and vehicles in collisions 2, all in one
+`max_pressure` run on `grid-jam` under Krauss; none for the other controllers.
+
+**`predictive` minus each other controller** (paired by seed, 95% interval, seeds on which `predictive` was
+better; "better" or "worse" only when the whole interval is on one side of 0):
+
+| Scenario | Model | Rank | vs `actuated` | vs `reactive` | vs `max_pressure` | vs `webster` | vs `fixed_time` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `varied` | Krauss | 2 | +1.0 s ± 3.8 (9/20) | -13.5 ± 4.6 (19/20) | -17.6 ± 4.2 (19/20) | -49.1 ± 9.7 (20/20) | -49.2 ± 8.1 (20/20) |
+| `varied` | IDM | 1 | -3.3 ± 5.1 (14/20) | -17.1 ± 4.4 (19/20) | -21.6 ± 3.5 (20/20) | -52.5 ± 12.0 (20/20) | -46.9 ± 7.2 (20/20) |
+| `grid` | Krauss | 1 | -10.4 ± 0.9 (20/20) | -14.3 ± 1.0 (20/20) | -62.3 ± 5.4 (20/20) | -28.4 ± 5.0 (20/20) | -29.4 ± 0.9 (20/20) |
+| `grid` | IDM | 1 | -8.3 ± 0.7 (20/20) | -10.8 ± 0.9 (20/20) | -63.1 ± 5.6 (20/20) | -25.1 ± 4.4 (20/20) | -26.9 ± 0.8 (20/20) |
+| `grid-jam` | Krauss | 2 | -32.8 ± 34.3 (13/20) | -4.6 ± 7.5 (11/20) | -409.6 ± 20.9 (20/20) | **+10.9 ± 4.4 (1/20)** | -68.8 ± 9.6 (20/20) |
+| `grid-jam` | IDM | 2 | -40.3 ± 36.9 (14/20) | -22.4 ± 21.1 (16/20) | -405.8 ± 21.2 (20/20) | **+12.0 ± 3.6 (0/20)** | -72.6 ± 10.6 (20/20) |
+
+What this says, honestly:
+- **`grid` (12 signals, turn lanes):** `predictive` is best under both models, against every controller, on
+  every seed. The step 26 result on the tuning seeds (-10.2 s ± 1.5 against `actuated`) holds: -10.4 ± 0.9.
+- **`varied` (corridor of 3):** `predictive` and `actuated` are level: +1.0 s ± 3.8 under Krauss (`actuated`
+  ranks first) and -3.3 ± 5.1 under IDM. The tuning seeds had suggested a lead (-7.6 s ± 6.0, 8 of 10); on the
+  test seeds it is not there. It clearly beats the other four.
+- **`grid-jam` (overloaded grid):** `webster` beats it under both models, by 11-12 s on 19-20 of 20 seeds (on
+  the tuning seeds +5.2 s ± 9.4, not certain then). Against `actuated` and `reactive` it is ahead on average
+  but certain only under IDM; those two let jams spread (full-road green 1,700-3,700 lane-seconds per hour,
+  chains of 10-12 roads), `predictive` keeps them local (80 s, chain 2-3).
+- **Driving model (change 11):** nothing was retuned for IDM. The order is the same in `grid` and `grid-jam`;
+  in `varied` `predictive` and `actuated` swap (they are level under both) and so do `webster` and
+  `fixed_time` (5 and 6).
+
+**Forecast (`arrivals-2`, final test, 60 s, vehicles):** `grid` 0.98 (tuning seeds 1.01; 5-min average
+1.27, last minute 1.63), `varied` 1.72 (tuning 1.72; 2.11, 2.59), `grid-jam`, not trained on, 1.62 (tuning
+1.61; 2.10, 2.80); 87%, 80% and 80% of true counts inside the 80% range. The test seeds confirm the tuning
+figures.
+
+**Time per decision** (median run, 12 runs sharing the machine, so slower than alone): `varied` 0.39-0.50 s,
+`grid` 1.5-1.6 s, `grid-jam` 1.3 s; alone on the host a `grid` decision takes about 0.34 s (step 26).
+
 ## Cost
 Code: `experiment.py` and `report.py` in `services/simulation`, the driving-model option, the forecast
 `--scenarios` option, tests and docs. Run time: about 5-7 hours (A) or 4 hours (B) for the

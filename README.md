@@ -1,13 +1,22 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-27, see CLAUDE.md Status): code-generated
+XGBoost and optimization. Implemented so far (plan steps 1-28, see CLAUDE.md Status): code-generated
 SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
 a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, a predictive
 controller that uses both and keeps cars out of full roads between junctions, selectable on the Runs page,
 and five controllers to compare it with (fixed, Webster, reactive, Max-Pressure, SUMO's actuated). Two
 networks: a corridor of 3 signals and a grid of 12 with left-turn lanes (`grid`, and `grid-jam` with 2-3 times
 the traffic, where jams spread from road to road).
+
+**Results** (step 28, 20 held-out test seeds, both driving models; full report with charts:
+[docs/results/step-28/report.md](docs/results/step-28/report.md)): on the 12-signal grid the predictive
+controller has the lowest delay of all six on every seed (8-10 s less per vehicle than SUMO's
+actuated signals). On the corridor it ties with actuated and beats the other four. On the overloaded grid Webster's
+fixed plan beats it by 11-12 s, although it keeps jams from spreading far better than actuated and reactive
+control. The ranking hardly changes when SUMO's car-following model is switched from Krauss to IDM. Every
+detector works perfectly in these runs (no sensor faults).
+
 Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
 
 ## Quick start with Docker (recommended)
