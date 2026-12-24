@@ -204,6 +204,15 @@ A controller may say what it did in its run (`Controller.report()`): the command
 to controller.json. `predictive` reports its decisions, the ones that failed and fell back to the signal
 programs, which forecast it used, and how long its decisions took.
 
+## "Beat the AI" (decision 0027)
+
+`game.py` plays one round: a player and `predictive` run the same junction with the same cars in two SUMO
+processes, second by second. `game.yaml` has the junction and its traffic; it is not in the scenario list, and its
+seeds (5001-5999, split `game`) are never used for models or results. `Player` is a controller like the others: it
+only ends greens, within the same limits. `GameBackend` also reads the cars' positions and lost time, for the page
+and the score only. The AI may use its forecast model on this one unknown junction, where it was checked
+(`Controller.forecast_also_on`). The API plays rounds (`traffic_api/games.py`).
+
 ## Compare controllers
 
 ```powershell

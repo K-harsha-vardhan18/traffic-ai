@@ -44,12 +44,12 @@ def departures(config) -> list[tuple[float, str]]:
 
 class SeedSplit(unittest.TestCase):
     def test_splits_are_disjoint_and_sized_as_decided(self):
-        self.assertEqual({name: len(seeds(name)) for name in SPLITS}, {"train": 30, "tuning": 10, "test": 20})
+        self.assertEqual({name: len(seeds(name)) for name in SPLITS}, {"train": 30, "tuning": 10, "test": 20, "game": 999})
         everything = [seed for name in SPLITS for seed in seeds(name)]
         self.assertEqual(len(everything), len(set(everything)))
 
     def test_split_of(self):
-        cases = {1001: "train", 1030: "train", 2010: "tuning", 9001: "test", 9020: "test",
+        cases = {1001: "train", 1030: "train", 2010: "tuning", 9001: "test", 9020: "test", 5001: "game", 5999: "game", 5000: "unassigned",
                  1000: "unassigned", 1031: "unassigned", 9021: "unassigned", 42: "unassigned"}
         self.assertEqual({seed: split_of(seed) for seed in cases}, cases)
         with self.assertRaises(ValueError):

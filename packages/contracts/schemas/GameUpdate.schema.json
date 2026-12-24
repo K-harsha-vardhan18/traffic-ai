@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:GameUpdate:1.0.0",
+  "title": "GameUpdate",
+  "description": "One side's junction after a simulated second of a round (decision 0027). Has the cars' real positions: for the game page only, never for a controller.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "game_id",
+    "side",
+    "sequence",
+    "status",
+    "time_s",
+    "duration_s",
+    "signals",
+    "green_s",
+    "delay_s",
+    "waiting_to_enter",
+    "cars"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "game_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "side": {
+      "enum": [
+        "player",
+        "ai"
+      ]
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "running",
+        "completed",
+        "abandoned",
+        "failed"
+      ]
+    },
+    "time_s": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Since the start of the round."
+    },
+    "duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "signals": {
+      "description": "The signal for cars coming from each side.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "north",
+        "east",
+        "south",
+        "west"
+      ],
+      "properties": {
+        "north": {
+          "enum": [
+            "green",
+            "yellow",
+            "red"
+          ]
+        },
+        "east": {
+          "enum": [
+            "green",
+            "yellow",
+            "red"
+          ]
+        },
+        "south": {
+          "enum": [
+            "green",
+            "yellow",
+            "red"
+          ]
+        },
+        "west": {
+          "enum": [
+            "green",
+            "yellow",
+            "red"
+          ]
+        }
+      }
+    },
+    "green_s": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "How long the current green has lasted; null during yellow and all-red."
+    },
+    "delay_s": {
+      "description": "Total delay of all cars since the start of the round, on each side.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "player",
+        "ai"
+      ],
+      "properties": {
+        "player": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ai": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "waiting_to_enter": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Cars that cannot enter yet because their road is full."
+    },
+    "cars": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "car_id",
+          "x_m",
+          "y_m",
+          "heading_deg",
+          "length_m",
+          "type"
+        ],
+        "properties": {
+          "car_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "x_m": {
+            "type": "number",
+            "description": "East of the middle of the junction (front of the car)."
+          },
+          "y_m": {
+            "type": "number",
+            "description": "North of it."
+          },
+          "heading_deg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 360,
+            "description": "Clockwise from north."
+          },
+          "length_m": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "type": {
+            "enum": [
+              "car",
+              "truck",
+              "bus"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

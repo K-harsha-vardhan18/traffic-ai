@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0.0",
+  "game_id": "5f0c1a3e-6c1b-4b7e-9a53-0d6c2f1e8b11",
+  "round_number": 17,
+  "speed": 1,
+  "duration_s": 180,
+  "status": "completed",
+  "forecast_model": "arrivals-2",
+  "result": {
+    "winner": "ai",
+    "player": {
+      "total_delay_s": 1624,
+      "cars": 88,
+      "cars_finished": 61
+    },
+    "ai": {
+      "total_delay_s": 1364,
+      "cars": 88,
+      "cars_finished": 64
+    }
+  }
+}

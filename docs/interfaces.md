@@ -19,6 +19,10 @@ The optimization transport is still proposed.
 | Forecasting → Optimization | In memory (`LiveForecaster.latest`); used from step 23 | none, same process |
 | Forecasting → files | `forecast_report.json` in the run directory, written before `summary.json` (implemented) | ForecastReport 1.0.0, all horizons |
 | UI → API | GET /v1/runs/{run_id}/forecasts?horizon_s= (implemented) | ForecastReport 1.0.0 (decision 0018): from memory while the run is live in this process, else the run's `forecast_report.json`; without `horizon_s` all horizons; 404 unknown run, 422 unknown horizon, 409 with the reason if the run has no forecasts |
+| UI → API | POST /v1/games (implemented) | GameRound 1.0.0 with status `ready` (decision 0027); 201 once the unseen first minute is simulated; 409 while a run or another round is active; 422 for a round number outside 1-999 |
+| UI → API | POST /v1/games/{game_id}/commands (implemented) | GameCommand 1.0.0 (`end_green`, `abandon`); 202 with the GameRound; 409 if it is not possible right now |
+| UI → API | GET /v1/games/{game_id}, GET /v1/games/{game_id}/replay (implemented) | GameRound; `{"player": [GameUpdate…], "ai": [GameUpdate…]}`, 409 until the round is completed; 404 for all but the latest round |
+| API → UI | WebSocket /v1/games/{game_id}/live (implemented) | GameUpdate 1.0.0, the player's side only, one per simulated second; the round starts when the browser connects and is abandoned after 15 s without one; close codes as for runs |
 | Optimization → Simulation / API | Validated JSON artifact initially | SignalDecision |
 | UI → API | GET /v1/runs/{run_id} (implemented) | SimulationRun |
 | API → UI | WebSocket /v1/runs/{run_id}/live (implemented) | SimulationUpdate, server push only; ≤ 10 msg/s per client, latest wins; final update then close 1000; 4404 unknown run, 4409 not live in this process |
@@ -100,6 +104,8 @@ issued_at_s; actual is the number the `advance` sensor counted from that moment 
 and null until then. scores cover all lanes and all forecasts with a known actual, next to two simple
 forecasts. traffic says whether the scores are a fair guide: unseen, training (the model was trained on this
 scenario and seed) or other (a scenario it was not trained on).
+GameUpdate holds the cars' real positions, for the game page only; no controller or feature may use it. Both
+delays are totals of all cars since the start of the round, including cars still waiting to enter.
 SignalDecision specifies a network-defined phase_id, start simulation time, and positive
 duration_s. Simulation validates phase existence, clearance/min/max timing, and staleness.
 No raw SUMO phase state string is accepted as a safety shortcut.

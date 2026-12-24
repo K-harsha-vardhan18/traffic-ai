@@ -11,6 +11,7 @@ const NAV = [
   { to: '/runs', label: 'Runs' },
   { to: '/analytics', label: 'Analytics' },
   { to: '/forecasts', label: 'Forecasts' },
+  { to: '/play', label: 'Beat the AI' },
 ];
 
 // Pages that show a finished run from its files.
@@ -22,7 +23,7 @@ const RECORDED: Record<string, string> = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+  `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
     isActive
       ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
       : 'text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -121,6 +122,8 @@ function Shell() {
   const { view, live, watchedRunId, stopWatching } = useDashboard();
   const location = useLocation();
   const isLive = view.source === 'live';
+  // The game is not about a run, so the header with the watched run would only confuse.
+  const isGame = location.pathname === '/play';
   return (
     <div className="min-h-screen md:grid md:grid-cols-[14rem_1fr]">
       <aside className="border-b border-slate-200 bg-white px-4 py-3 md:sticky md:top-0 md:h-screen md:border-r md:border-b-0 md:py-5 dark:border-slate-800 dark:bg-slate-900">
@@ -144,7 +147,7 @@ function Shell() {
       </aside>
 
       <div className="min-w-0">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur md:px-6 dark:border-slate-800 dark:bg-slate-900/80">
+        {!isGame && <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur md:px-6 dark:border-slate-800 dark:bg-slate-900/80">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">Run</span>
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{(watchedRunId ?? view.runId).slice(0, 8)}</code>
@@ -175,14 +178,14 @@ function Shell() {
               </>
             )}
           </div>
-        </header>
-        {watchedRunId && live.phase === 'error' && (
+        </header>}
+        {!isGame && watchedRunId && live.phase === 'error' && (
           <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 md:px-6 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
             {live.message}{live.message && !/[.!?]$/.test(live.message) ? '. ' : ' '}
             {!isLive && (RECORDED[location.pathname] ?? 'Showing synthetic placeholder data instead.')}
           </div>
         )}
-        {watchedRunId && live.phase === 'connecting' && (
+        {!isGame && watchedRunId && live.phase === 'connecting' && (
           <p className="border-b border-slate-200 px-4 py-2 text-sm text-slate-600 md:px-6 dark:border-slate-800 dark:text-slate-300">
             Waiting for the first live update… (synthetic placeholder data until then)
           </p>

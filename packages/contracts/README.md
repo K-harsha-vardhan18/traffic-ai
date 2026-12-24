@@ -16,6 +16,9 @@ the end of `$id`:
 | DetectorObservation | 1.0.0 (`detectors.jsonl`; decision 0014) |
 | SignalObservation | 1.0.0 (`signals.jsonl`; decision 0016) |
 | ForecastReport | 1.0.0 (`GET /v1/runs/{run_id}/forecasts` and `forecast_report.json`; decision 0018) |
+| GameRound | 1.0.0 (`POST /v1/games`, `GET /v1/games/{game_id}`; decision 0027) |
+| GameCommand | 1.0.0 (`POST /v1/games/{game_id}/commands`; decision 0027) |
+| GameUpdate | 1.0.0 (`WS /v1/games/{game_id}/live` and `/replay`; decision 0027) |
 
 Fixtures are `fixtures/<Name>.json` plus optional variants `fixtures/<Name>.<variant>.json`;
 the contract tests validate all of them. `TrafficKpis.json` is a sample report from a

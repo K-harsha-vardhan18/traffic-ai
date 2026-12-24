@@ -105,6 +105,9 @@ class Controller(ABC):
     name: str = ""
     # False: runs with a test seed are refused until the final comparison (change 3, decision 0021).
     may_run_test_seeds: bool = True
+    # A road network on which this controller may use a forecast model that was not trained there. Set only by
+    # the game, for its own junction, where the model was checked (decision 0027).
+    forecast_also_on: NetworkSpec | None = None
 
     def __init__(self, config: ControllerConfig):
         self.config = config

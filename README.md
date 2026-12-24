@@ -1,7 +1,7 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-28, see CLAUDE.md Status): code-generated
+XGBoost and optimization. Implemented so far (plan steps 1-28 and 25a, see CLAUDE.md Status): code-generated
 SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
 a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, a predictive
 controller that uses both and keeps cars out of full roads between junctions, selectable on the Runs page,
@@ -51,6 +51,13 @@ one point per 60 s window (`TRAFFIC_KPI_WINDOW_S`), refreshed while the run is l
 **Forecasts** shows how many vehicles the model expects at each approach, with a range, next to
 the number that really arrived. Choose the scenario `varied` for the kind of traffic the model was
 trained on; runs with a test seed (9001-9020) get no forecasts.
+
+### Beat the AI
+Open **Beat the AI** (http://127.0.0.1:5173/play): you run one junction for three minutes and decide only when
+a green ends (button or space bar), while the predictive controller runs the same junction with the same cars.
+The lower total delay wins; afterwards both sides are replayed next to each other. A round number (1-999)
+always gives the same cars. It is a game, not an evaluation: one round can be luck, and over 40 rounds the AI
+was level with a simple rule that never looks away (decision 0027).
 
 ### Control a run over HTTP
 With the stack up, the API starts SUMO runs itself and stores their data live

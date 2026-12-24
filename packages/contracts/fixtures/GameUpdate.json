@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0.0",
+  "game_id": "5f0c1a3e-6c1b-4b7e-9a53-0d6c2f1e8b11",
+  "side": "player",
+  "sequence": 42,
+  "status": "running",
+  "time_s": 42,
+  "duration_s": 180,
+  "signals": {
+    "north": "red",
+    "east": "green",
+    "south": "red",
+    "west": "green"
+  },
+  "green_s": 12,
+  "delay_s": {
+    "player": 215.4,
+    "ai": 198.0
+  },
+  "waiting_to_enter": 0,
+  "cars": [
+    {
+      "car_id": "v3",
+      "x_m": -34.5,
+      "y_m": -1.6,
+      "heading_deg": 90,
+      "length_m": 5,
+      "type": "car"
+    },
+    {
+      "car_id": "v7",
+      "x_m": -1.6,
+      "y_m": 12.4,
+      "heading_deg": 180,
+      "length_m": 12,
+      "type": "bus"
+    }
+  ]
+}

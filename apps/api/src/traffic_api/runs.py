@@ -12,6 +12,7 @@ are serialized, so a stored ``paused`` always means the runner is paused.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import asdict
 import json
 import logging
@@ -366,6 +367,18 @@ class RunManager:
         self._commands: dict[str, dict[str, Any]] = {}
         self._run_locks: dict[str, threading.Lock] = {}
         self._lock = threading.Lock()
+        # Simulations outside the runs that count towards the same limit: a round of the game (decision 0027).
+        self.other_active: Callable[[], int] = lambda: 0
+
+    @contextmanager
+    def slot(self):
+        """Room for one more simulation, or CommandRejected; register it inside the ``with`` block."""
+        with self._lock:
+            active = sum(managed.active for managed in self._runs.values()) + self.other_active()
+            if active >= self.settings.max_active_runs:
+                raise CommandRejected(f"{active} run(s) already active; the limit is "
+                                      f"{self.settings.max_active_runs} (TRAFFIC_MAX_ACTIVE_RUNS)")
+            yield
 
     # ------------------------------------------------------------ database
 
@@ -542,13 +555,9 @@ class RunManager:
         if run["status"] != "created":
             raise CommandRejected(f"start requires a created run; run is {run['status']}")
         config = config_for(run)
-        with self._lock:
-            if run_id in self._runs:
-                raise CommandRejected("run was already started")
-            active = sum(managed.active for managed in self._runs.values())
-            if active >= self.settings.max_active_runs:
-                raise CommandRejected(f"{active} run(s) already active; the limit is "
-                                      f"{self.settings.max_active_runs} (TRAFFIC_MAX_ACTIVE_RUNS)")
+        if run_id in self._runs:                    # commands for one run are serialized
+            raise CommandRejected("run was already started")
+        with self.slot():
             managed = ManagedRun(run_id, config, self.settings, self.backend_factory, self.connect)
             self._runs[run_id] = managed
         try:

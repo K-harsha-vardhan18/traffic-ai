@@ -1,5 +1,5 @@
 // Calls to the traffic API (same origin; the Vite dev server proxies /v1 to it).
-import type { CommandAction, ForecastReport, ScenarioCatalog, SimulationRun, TrafficKpis } from './contracts';
+import type { CommandAction, ForecastReport, GameAction, GameReplay, GameRound, ScenarioCatalog, SimulationRun, TrafficKpis } from './contracts';
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -44,3 +44,19 @@ export const fetchKpis = (runId: string) => request<TrafficKpis>(`/v1/runs/${enc
 /** ForecastReport for one horizon: live, else the run's forecast_report.json (decision 0018). */
 export const fetchForecasts = (runId: string, horizonS: number) =>
   request<ForecastReport>(`/v1/runs/${encodeURIComponent(runId)}/forecasts?horizon_s=${horizonS}`);
+
+// "Beat the AI" (decision 0027)
+export const createRound = (roundNumber: number, speed: 1 | 2) =>
+  request<GameRound>('/v1/games', {
+    method: 'POST',
+    body: JSON.stringify({ schema_version: '1.0.0', game_id: crypto.randomUUID(), round_number: roundNumber, speed,
+      duration_s: 180, status: 'ready', forecast_model: null, result: null }),
+  });
+export const fetchRound = (gameId: string) => request<GameRound>(`/v1/games/${encodeURIComponent(gameId)}`);
+export const fetchReplay = (gameId: string) => request<GameReplay>(`/v1/games/${encodeURIComponent(gameId)}/replay`);
+/** keepalive: still sent when the page is being closed. */
+export const sendGameCommand = (gameId: string, action: GameAction) =>
+  request<GameRound>(`/v1/games/${encodeURIComponent(gameId)}/commands`, {
+    method: 'POST', keepalive: true,
+    body: JSON.stringify({ schema_version: '1.0.0', game_id: gameId, command_id: crypto.randomUUID(), action }),
+  });

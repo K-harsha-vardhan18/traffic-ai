@@ -84,7 +84,8 @@ class PredictiveController(Controller):
         self.planner = Planner(self.model, {junction: Junction(facts) for junction, facts in network.signals.items()},
                                Limits(shortest, self.config.max_green_s, self.settings["longest_red_s"]), round(self.settings["horizon_s"]))
         self.tracker = RoadTracker(roads, yielding_lanes(roads, network.signals))
-        # Forecasts only for the network that the model was trained on; elsewhere the last minute is used.
+        # Forecasts only for the network that the model was trained on (and the game's junction, decision 0027);
+        # elsewhere the last minute is used.
         self.forecaster, self.no_forecast = None, None
         if self.settings["forecast"] == "last_minute":
             self.no_forecast = "the settings ask for the last minute"
@@ -95,7 +96,7 @@ class PredictiveController(Controller):
                 log.exception("the forecast model could not be loaded")
                 self.no_forecast = f"the forecast model could not be loaded: {type(exc).__name__}: {exc}"
             else:
-                if knows_network(forecaster, network.spec):
+                if knows_network(forecaster, network.spec) or (network.spec is not None and network.spec == self.forecast_also_on):
                     self.forecaster = forecaster
                 else:
                     self.no_forecast = f"model {forecaster.version} was not trained on this road network"

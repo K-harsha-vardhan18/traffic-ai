@@ -1,8 +1,9 @@
 """HTTP API: health, simulation run control (step 9, decision 0006) and live updates
-over WebSockets (step 12, decision 0007).
+over WebSockets (step 12, decision 0007), and rounds of the game (step 25a, decision 0027).
 
 Payloads are the shared contracts: SimulationRun 1.2.0, SimulationCommand 1.1.0, ScenarioCatalog 1.0.0 and
-SimulationUpdate 1.0.0, TrafficKpis 1.0.0 (decision 0010) and ForecastReport 1.0.0 (decision 0018).
+SimulationUpdate 1.0.0, TrafficKpis 1.0.0 (decision 0010), ForecastReport 1.0.0 (decision 0018), and
+GameRound, GameCommand and GameUpdate 1.0.0 (decision 0027).
 Errors: 404 unknown run, 409 invalid state or reused command_id, 422 invalid payload,
 503 database not configured or unreachable.
 """
@@ -17,6 +18,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
+from .games import OVER, GameManager
 from .live import TERMINAL, LiveHub
 from .runs import CommandRejected, InvalidPayload, RunManager, RunNotFound, ServiceUnavailable
 from .settings import Settings
@@ -33,7 +35,9 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.runs = RunManager(settings or Settings.from_env(), backend_factory or _default_backend)
+        app.state.games = GameManager(app.state.runs)
         yield
+        await run_in_threadpool(app.state.games.shutdown)
         await run_in_threadpool(app.state.runs.shutdown)
 
     app = FastAPI(title="Predictive Traffic Management System", version="0.2.0", lifespan=lifespan)
@@ -120,6 +124,44 @@ def create_app(settings: Settings | None = None, backend_factory: Callable | Non
             return
         await _stream(websocket, hub)
 
+    # ------------------------------------------------------------ "Beat the AI" (decision 0027); no database
+
+    def games(request: Request) -> GameManager:
+        return request.app.state.games
+
+    @app.post("/v1/games", status_code=201)
+    def new_round(request: Request, payload: Any = Body(...)) -> dict[str, Any]:
+        """Prepare a GameRound; it starts when a browser connects to /live. 409 while something else runs."""
+        return games(request).new_round(payload)
+
+    @app.get("/v1/games/{game_id}")
+    def get_round(request: Request, game_id: str) -> dict[str, Any]:
+        return games(request).get(game_id).document()
+
+    @app.post("/v1/games/{game_id}/commands", status_code=202)
+    def game_command(request: Request, game_id: str, payload: Any = Body(...)) -> dict[str, Any]:
+        """Apply a GameCommand (end_green, abandon); 409 if it is not possible right now."""
+        return games(request).handle_command(game_id, payload)
+
+    @app.get("/v1/games/{game_id}/replay")
+    def replay(request: Request, game_id: str) -> dict[str, Any]:
+        """All GameUpdates of both sides; 409 until the round is completed."""
+        return games(request).replay(game_id)
+
+    @app.websocket("/v1/games/{game_id}/live")
+    async def game_live(websocket: WebSocket, game_id: str) -> None:
+        """Push the player's GameUpdates; close codes as for runs (4404 unknown, 4409 already over)."""
+        await websocket.accept()
+        try:
+            managed = websocket.app.state.games.get(game_id)
+        except RunNotFound as exc:
+            await _close(websocket, 4404, str(exc))
+            return
+        if managed.status in OVER:
+            await _close(websocket, 4409, f"the round is {managed.status}")
+            return
+        await _stream(websocket, managed.hub, OVER)
+
     return app
 
 
@@ -140,7 +182,7 @@ async def _wait_for_disconnect(websocket: WebSocket) -> None:
         pass
 
 
-async def _stream(websocket: WebSocket, hub: LiveHub) -> None:
+async def _stream(websocket: WebSocket, hub: LiveHub, final: frozenset[str] = TERMINAL) -> None:
     queue = hub.subscribe(asyncio.get_running_loop())
     disconnected = asyncio.create_task(_wait_for_disconnect(websocket))
     try:
@@ -152,7 +194,7 @@ async def _stream(websocket: WebSocket, hub: LiveHub) -> None:
                 return
             update = next_update.result()
             await websocket.send_json(update)
-            if update["status"] in TERMINAL:
+            if update["status"] in final:
                 await _close(websocket, 1000)
                 return
             await asyncio.sleep(LIVE_MIN_INTERVAL_S)    # rate limit; newer updates replace older ones meanwhile
