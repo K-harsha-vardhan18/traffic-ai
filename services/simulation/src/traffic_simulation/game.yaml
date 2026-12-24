@@ -1,0 +1,45 @@
+# The junction and traffic of "Beat the AI" (decision 0027; format: traffic-ai/scenario@3). Not in the scenario
+# list: only the game uses it. Seeds are 5001-5999 (round 1-999); the first minute runs before the round starts.
+format: traffic-ai/scenario@3
+id: game
+description: "One junction for Beat the AI: random traffic from four sides with one or two short surges"
+network:
+  id: one-junction
+  generator: grid
+  rows: 1
+  columns: 1                           # its roads are those that lead into the corridor of `varied`
+  arm_length_m: 250
+  boundary_length_m: 300
+  lanes_per_direction: 1
+  speed_mps: 13.89
+demand:
+  profile:
+    base_vph_per_entry: [200, 420]     # one draw per road
+    peak:                              # factor 1: no peak in so short a round
+      factor: [1.0, 1.0]
+      centre_fraction: [0.3, 0.7]
+      width_s: [600, 1500]
+    surges:                            # each multiplies one random road's rate
+      count: [1, 2]
+      factor: [1.5, 2.5]
+      start_fraction: [0.0, 0.9]
+      duration_s: [30, 60]
+    incidents:                         # none
+      count: [0, 0]
+      start_fraction: [0.1, 0.8]
+      duration_s: [120, 300]
+      position_fraction: [0.3, 0.7]
+  vehicle_shares:                      # as in `varied`
+    truck: [0.04, 0.12]
+    bus: [0.01, 0.03]
+    cautious: [0.1, 0.3]
+    quick: [0.1, 0.3]
+seed: 5001
+duration_s: 240                        # 60 s before the round, then 180 s
+step_length_s: 1
+time_to_teleport_s: -1
+controller:
+  type: fixed_time
+  interval_s: 5
+  min_green_s: 5
+  max_green_s: 60

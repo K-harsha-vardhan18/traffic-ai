@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:GameCommand:1.0.0",
+  "title": "GameCommand",
+  "description": "What the player does in a round (decision 0027). end_green ends the current green, at the earliest after the shortest green; yellow and all-red follow by themselves.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "game_id",
+    "command_id",
+    "action"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "game_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "command_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "action": {
+      "enum": [
+        "end_green",
+        "abandon"
+      ]
+    }
+  }
+}

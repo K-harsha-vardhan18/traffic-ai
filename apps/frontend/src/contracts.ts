@@ -176,3 +176,51 @@ export interface KpiIntersection {
   mean_queue_vehicles: number;
   max_queue_vehicles: number;
 }
+
+/** One round of "Beat the AI" (GameRound 1.0.0, decision 0027). */
+export type GameStatus = 'ready' | 'running' | 'completed' | 'abandoned' | 'failed';
+export type GameSide = 'player' | 'ai';
+export type GameAction = 'end_green' | 'abandon';
+export type SignalColour = 'green' | 'yellow' | 'red';
+export type Road = 'north' | 'east' | 'south' | 'west';
+
+export interface GameSideResult { total_delay_s: number; cars: number; cars_finished: number }
+export interface GameResult { winner: GameSide | 'draw'; player: GameSideResult; ai: GameSideResult }
+
+export interface GameRound {
+  schema_version: '1.0.0';
+  game_id: string;
+  round_number: number;
+  speed: 1 | 2;
+  duration_s: number;
+  status: GameStatus;
+  forecast_model: string | null;
+  result: GameResult | null;
+}
+
+export interface GameCar {
+  car_id: string;
+  x_m: number;          // front of the car, east of the middle of the junction
+  y_m: number;          // north of it
+  heading_deg: number;  // clockwise from north
+  length_m: number;
+  type: 'car' | 'truck' | 'bus';
+}
+
+/** One side after a simulated second (GameUpdate 1.0.0, decision 0027). */
+export interface GameUpdate {
+  schema_version: '1.0.0';
+  game_id: string;
+  side: GameSide;
+  sequence: number;
+  status: GameStatus;
+  time_s: number;
+  duration_s: number;
+  signals: Record<Road, SignalColour>;
+  green_s: number | null;
+  delay_s: Record<GameSide, number>;
+  waiting_to_enter: number;
+  cars: GameCar[];
+}
+
+export type GameReplay = Record<GameSide, GameUpdate[]>;

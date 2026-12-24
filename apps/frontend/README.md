@@ -43,6 +43,12 @@ a run it shows `src/data/forecast-sample.json`, recorded from a real 1200 s `var
 `src/data/forecasts.ts` prepares the data and is tested by `tests/frontend-forecasts.test.mjs`.
 `src/live/useRunReport.ts` fetches and refreshes the reports of this page and Analytics.
 
+## Beat the AI (step 25a)
+The page `/play` (`src/pages/Play.tsx`, decision 0027). `src/live/useGame.ts` prepares a round, follows its
+WebSocket and fetches result and replay; `src/components/JunctionView.tsx` draws the junction on a canvas from the
+cars' real positions; `src/data/game.ts` has the rest (movement between two seconds, tally), tested by
+`tests/frontend-game.test.mjs`. The tally is in `localStorage` only.
+
 ## Run controls (step 13)
 The **Runs** page reads `GET /v1/scenarios` for a **New run** form (scenario, controller, seed,
 duration; defaults from the scenario). **Start and watch** creates the run, starts it and opens

@@ -34,7 +34,7 @@ car is not red for more than `longest_red_s` (120 s). If that is impossible, the
 is used. Waiting on a road counts more, the longer its first car has been there (`long_wait_weight`).
 
 Forecasts exist only for the networks that the arrival model was trained on (`arrivals-2`: the corridor and
-`grid`). On other networks, and in the first minute, the average of the last minute is used. The forecast is used for every road, also for roads
+`grid`; the game has a permission for its own junction, decision 0027). On other networks, and in the first minute, the average of the last minute is used. The forecast is used for every road, also for roads
 between junctions: it predicted their arrivals better than the model's own plans for the neighbours
 (decision 0022). Test seeds are refused until plan step 28.
 

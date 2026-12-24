@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:traffic-ai:GameRound:1.0.0",
+  "title": "GameRound",
+  "description": "One round of 'Beat the AI' (decision 0027): a player and the predictive controller run the same junction with the same cars. A new round is sent with status ready, forecast_model null and result null. Never an evaluation result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "game_id",
+    "round_number",
+    "speed",
+    "duration_s",
+    "status",
+    "forecast_model",
+    "result"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "game_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "round_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999,
+      "description": "The same number gives the same cars."
+    },
+    "speed": {
+      "enum": [
+        1,
+        2
+      ],
+      "description": "Simulated seconds per second."
+    },
+    "duration_s": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "running",
+        "completed",
+        "abandoned",
+        "failed"
+      ]
+    },
+    "forecast_model": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "The arrival model the AI uses; null before the start, or if it has none."
+    },
+    "result": {
+      "description": "Null until the round is completed.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "winner",
+            "player",
+            "ai"
+          ],
+          "properties": {
+            "winner": {
+              "enum": [
+                "player",
+                "ai",
+                "draw"
+              ]
+            },
+            "player": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "total_delay_s",
+                "cars",
+                "cars_finished"
+              ],
+              "properties": {
+                "total_delay_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cars": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "cars_finished": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "ai": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "total_delay_s",
+                "cars",
+                "cars_finished"
+              ],
+              "properties": {
+                "total_delay_s": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cars": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "cars_finished": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

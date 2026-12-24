@@ -29,6 +29,7 @@ class Runner:
         self.run_id = str(run_id or uuid4())
         self.state = "created"
         self.time = 0.0
+        self._signals = {}              # after the latest step
         self.steps = self.departed = self.arrived = self.samples = self.queue_sum = self.queue_max = 0
         self.teleports = self.collisions = 0
         self.commands_applied = 0
@@ -93,6 +94,13 @@ class Runner:
             self.commands_applied += len(commands)
         return commands
 
+    def decide_now(self):
+        """Ask the controller once more before the next step, with the same checks: a player may press the
+        button between two steps (decision 0027)."""
+        if self.state != "running":
+            raise RuntimeError("decide_now requires running state")
+        return self._decide(self._signals)
+
     def step(self):
         if self.state == "paused":
             return None
@@ -114,7 +122,7 @@ class Runner:
             for vehicle in data["arrived"]:
                 self.arrived += 1
                 self.completed_wait += self.wait.pop(vehicle, 0.0)
-            signal_states = self._signal_states(data["signals"])
+            signal_states = self._signals = self._signal_states(data["signals"])
             rows = []
             for lane, values in sorted(data["lanes"].items()):
                 row = observation(self.run_id, self.steps, self.time, interval, lane, self.backend.lanes[lane], values)

@@ -9,6 +9,7 @@ SPLITS: dict[str, range] = {
     "train": range(1001, 1031),     # 30 seeds: fitting models
     "tuning": range(2001, 2011),    # 10 seeds: model selection, controller parameters
     "test": range(9001, 9021),      # 20 seeds: final results only
+    "game": range(5001, 6000),      # rounds 1-999 of "Beat the AI" (decision 0027): never for models or results
 }
 UNASSIGNED = "unassigned"
 DEVELOPMENT = ("train", "tuning")   # splits that models and parameters may be built from
