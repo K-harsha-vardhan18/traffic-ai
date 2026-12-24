@@ -5,7 +5,7 @@ minute, and every five seconds chooses how long each green should last. It is bu
 [SUMO](https://eclipse.dev/sumo/), against five other ways to run the same signals, with the same cars.
 
 **[Try it in your browser](https://k-harsha-vardhan18.github.io/traffic-ai/)**, nothing to install ·
-[Watch the video](docs/media/demo.mp4) (54 s, no sound) · [Full results](docs/results/step-28/report.md)
+[Watch the video](https://k-harsha-vardhan18.github.io/traffic-ai/demo.mp4) (54 s, no sound) · [Full results](docs/results/step-28/report.md)
 
 ![The same rush-hour moment on 12 junctions, first run by the AI, then with fixed signal times](docs/media/demo.gif)
 

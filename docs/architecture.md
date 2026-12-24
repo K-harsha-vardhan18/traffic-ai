@@ -6,25 +6,20 @@ message between modules is in `docs/interfaces.md`.
 ## Overview
 
 ```mermaid
-flowchart LR
+flowchart TB
+    ui["React dashboard"] <-->|"HTTP and WebSocket"| api["FastAPI"]
+    api -->|"start, pause, stop"| sumo
     subgraph run["One run, in memory"]
-        direction TB
-        sumo["SUMO<br/>traffic simulator"]
-        sensors["Road sensors<br/>count, occupancy, speed"]
-        forecast["Arrival forecast<br/>XGBoost, 15 to 60 s ahead"]
-        controller["Signal controller<br/>predictive or a baseline"]
-        sumo -->|"every second"| sensors
-        sensors -->|"every 5 s"| forecast
-        sensors -->|"every 5 s"| controller
+        sumo["SUMO<br/>traffic simulator"] -->|"every second"| sensors["Road sensors<br/>count, occupancy, speed"]
+        sensors -->|"every 5 s"| forecast["Arrival forecast<br/>XGBoost, 15 to 60 s ahead"]
+        sensors -->|"every 5 s"| controller["Signal controller<br/>predictive or a baseline"]
         forecast --> controller
         controller -->|"length of the current green"| sumo
     end
-    sumo -->|"exact state,<br/>for measuring only"| results["KPIs, live updates,<br/>run files"]
+    sumo -->|"exact state, for measuring only"| results["KPIs, live updates, run files"]
+    results -->|"live, from memory"| api
     results -->|"separate thread"| db[("PostgreSQL")]
-    api["FastAPI"] -->|"start, pause, stop"| run
-    results --> api
-    db --> api
-    api <-->|"HTTP and WebSocket"| ui["React dashboard"]
+    db -->|"stored runs"| api
     results -->|"recorded runs"| demo["Online demo<br/>static files"]
 ```
 
