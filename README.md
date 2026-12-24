@@ -53,7 +53,8 @@ storage in PostgreSQL, and a dashboard (React). [docs/architecture.md](docs/arch
 
 You need [Git](https://git-scm.com/) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Compose v2). SUMO
 1.28.0 and every Python package are inside the images, in exact versions. The commands work in PowerShell and in
-Linux and macOS shells. The first build downloads about 2 GB and takes several minutes.
+Linux and macOS shells. The first build downloads about 700 MB, which takes several minutes, or longer on a slow
+connection. The images need about 2.5 GB of disk space.
 
 ```shell
 git clone https://github.com/K-harsha-vardhan18/traffic-ai.git

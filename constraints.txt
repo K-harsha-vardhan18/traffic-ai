@@ -45,6 +45,8 @@ rpds-py==2026.9.1
 scipy==1.18.1
 six==1.17.0
 starlette==1.10.0
+# Data files that eclipse-sumo installs; the version tested in the containers.
+sumo-data==1.29.0.1
 sumolib==1.28.0
 traci==1.28.0
 typing-inspection==0.4.5
@@ -52,6 +54,8 @@ typing_extensions==4.16.0
 tzdata==2026.6
 uri-template==1.3.0
 uvicorn==0.54.0
+# Linux only (uvicorn[standard]).
+uvloop==0.24.0
 watchfiles==1.3.0
 webcolors==25.10.0
 websockets==17.4
