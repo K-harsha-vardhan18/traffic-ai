@@ -68,6 +68,9 @@ COPY pyproject.toml ./
 COPY apps/api apps/api
 # Dashboard network layouts: tests/test_network_layouts.py checks them against the generator.
 COPY apps/frontend/src/data/networks apps/frontend/src/data/networks
+# Browser demo: tests/test_demo_recordings.py checks the recordings and the averages next to them.
+COPY apps/frontend/demo apps/frontend/demo
+COPY docs/results/step-28/summary.json docs/results/step-28/summary.json
 COPY tests tests
 RUN pip install -c constraints.txt -e ".[dev]" -e apps/api -e "services/ingestion[test]"
 USER app

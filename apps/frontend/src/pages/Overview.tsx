@@ -1,3 +1,4 @@
+import { demo } from '#demo/data';
 import { IntersectionCard, LaneTable, QueueChart } from '../components/traffic';
 import { Card, KpiTile, formatClock } from '../components/ui';
 import { congestionCounts, intersectionCongestion } from '../data/congestion';
@@ -19,7 +20,7 @@ export function Overview() {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {intersectionIds.length}-intersection network · simulated time {formatClock(view.simulationTimeS)}
           {view.durationS !== null && ` of ${formatClock(view.durationS)}`}
-          {view.source === 'live' ? ' · live' : ' · synthetic placeholder data'}
+          {view.source === 'live' ? demo ? ' · recorded' : ' · live' : ' · synthetic placeholder data'}
         </p>
       </div>
 

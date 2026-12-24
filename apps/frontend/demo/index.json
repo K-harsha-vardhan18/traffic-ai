@@ -1,0 +1,183 @@
+{
+ "runs": [
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "1adcea38-131b-5325-bf18-a15d900b9c16",
+    "scenario_id": "grid",
+    "controller_type": "predictive",
+    "seed": 2008,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 73.1,
+   "vehicles": 3234,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "e0ef4534-ac81-54f8-8848-351dfd91f2a9",
+    "scenario_id": "grid",
+    "controller_type": "actuated",
+    "seed": 2008,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 83.4,
+   "vehicles": 3234,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "cdfe1265-3ffa-5ed3-9cc4-e0e68469a97e",
+    "scenario_id": "grid",
+    "controller_type": "fixed_time",
+    "seed": 2008,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 101.9,
+   "vehicles": 3234,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "7503b66c-ded2-5294-9090-365e23881d44",
+    "scenario_id": "varied",
+    "controller_type": "predictive",
+    "seed": 2001,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 210.7,
+   "vehicles": 2288,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "926db593-df0a-5cc8-95bd-a9d87bb6117b",
+    "scenario_id": "varied",
+    "controller_type": "actuated",
+    "seed": 2001,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 225.2,
+   "vehicles": 2288,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "7f11018e-f209-513c-a63c-f484860b4f5d",
+    "scenario_id": "varied",
+    "controller_type": "fixed_time",
+    "seed": 2001,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 261.1,
+   "vehicles": 2288,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "d19ef0b0-3567-5314-a8d2-d3ab5181e416",
+    "scenario_id": "grid-jam",
+    "controller_type": "predictive",
+    "seed": 2010,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 230.2,
+   "vehicles": 8148,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "81ca0f1e-bb3c-5e8c-a000-8507f78c9fd9",
+    "scenario_id": "grid-jam",
+    "controller_type": "webster",
+    "seed": 2010,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 221.1,
+   "vehicles": 8148,
+   "fallbacks": 0
+  },
+  {
+   "run": {
+    "schema_version": "1.2.0",
+    "run_id": "53bbc427-64da-5932-96c3-0db4d75a738e",
+    "scenario_id": "grid-jam",
+    "controller_type": "actuated",
+    "seed": 2010,
+    "duration_s": 3600,
+    "step_length_s": 1,
+    "status": "completed"
+   },
+   "mean_delay_s": 257.9,
+   "vehicles": 8148,
+   "fallbacks": 0
+  }
+ ],
+ "test_results": {
+  "grid": {
+   "predictive": {
+    "mean_delay_s": 72.36,
+    "interval_s": 1.51
+   },
+   "actuated": {
+    "mean_delay_s": 82.74,
+    "interval_s": 1.37
+   },
+   "fixed_time": {
+    "mean_delay_s": 101.79,
+    "interval_s": 1.78
+   }
+  },
+  "varied": {
+   "actuated": {
+    "mean_delay_s": 78.9,
+    "interval_s": 15.31
+   },
+   "predictive": {
+    "mean_delay_s": 79.93,
+    "interval_s": 15.26
+   },
+   "fixed_time": {
+    "mean_delay_s": 129.15,
+    "interval_s": 19.64
+   }
+  },
+  "grid-jam": {
+   "webster": {
+    "mean_delay_s": 216.13,
+    "interval_s": 21.49
+   },
+   "predictive": {
+    "mean_delay_s": 227.05,
+    "interval_s": 24.29
+   },
+   "actuated": {
+    "mean_delay_s": 259.89,
+    "interval_s": 52.42
+   }
+  }
+ }
+}

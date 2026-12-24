@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import { demo } from '#demo/data';
+import { demoPages } from '#demo/pages';
 import { sendCommand } from '../api';
 import type { CommandAction } from '../contracts';
 import { DashboardProvider, useDashboard } from '../live/DashboardContext';
@@ -124,6 +126,8 @@ function Shell() {
   const isLive = view.source === 'live';
   // The game is not about a run, so the header with the watched run would only confuse.
   const isGame = location.pathname === '/play';
+  // The demo never shows placeholder data: these pages wait for the recording.
+  const waiting = demo !== null && live.update === null && ['/', '/network'].includes(location.pathname);
   return (
     <div className="min-h-screen md:grid md:grid-cols-[14rem_1fr]">
       <aside className="border-b border-slate-200 bg-white px-4 py-3 md:sticky md:top-0 md:h-screen md:border-r md:border-b-0 md:py-5 dark:border-slate-800 dark:bg-slate-900">
@@ -133,7 +137,7 @@ function Shell() {
           </span>
           <div>
             <p className="text-sm font-semibold leading-tight">Traffic AI</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Control center</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{demo ? 'Online demo' : 'Control center'}</p>
           </div>
         </div>
         <nav aria-label="Main" className="mt-3 flex gap-1 overflow-x-auto md:mt-0 md:flex-col">
@@ -147,7 +151,8 @@ function Shell() {
       </aside>
 
       <div className="min-w-0">
-        {!isGame && <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur md:px-6 dark:border-slate-800 dark:bg-slate-900/80">
+        {demoPages && !isGame && <demoPages.Header />}
+        {!demo && !isGame && <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/80 px-4 py-3 backdrop-blur md:px-6 dark:border-slate-800 dark:bg-slate-900/80">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">Run</span>
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">{(watchedRunId ?? view.runId).slice(0, 8)}</code>
@@ -179,19 +184,21 @@ function Shell() {
             )}
           </div>
         </header>}
-        {!isGame && watchedRunId && live.phase === 'error' && (
+        {!demo && !isGame && watchedRunId && live.phase === 'error' && (
           <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 md:px-6 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
             {live.message}{live.message && !/[.!?]$/.test(live.message) ? '. ' : ' '}
             {!isLive && (RECORDED[location.pathname] ?? 'Showing synthetic placeholder data instead.')}
           </div>
         )}
-        {!isGame && watchedRunId && live.phase === 'connecting' && (
+        {!demo && !isGame && watchedRunId && live.phase === 'connecting' && (
           <p className="border-b border-slate-200 px-4 py-2 text-sm text-slate-600 md:px-6 dark:border-slate-800 dark:text-slate-300">
             Waiting for the first live update… (synthetic placeholder data until then)
           </p>
         )}
         <main className="px-4 py-6 md:px-6">
-          <Outlet />
+          {waiting
+            ? <p role={live.phase === 'error' ? 'alert' : undefined} className="text-sm">{live.message ?? 'Loading the recording…'}</p>
+            : <Outlet />}
         </main>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { demo } from '#demo/data';
 import { fetchForecasts } from '../api';
 import { ForecastChart, ForecastLegend, niceMax } from '../components/ForecastChart';
 import { approachLabel } from '../components/traffic';
@@ -42,14 +43,12 @@ function Choice<T extends string | number>({ label, options, selected, onSelect 
 const MUTED = 'text-sm text-slate-500 dark:text-slate-400';
 
 export function Forecasts() {
-  const { watchedRunId, live } = useDashboard();
+  const { watchedRunId, changing: active } = useDashboard();
   const [params, setParams] = useSearchParams();
-  const [recentOnly, setRecentOnly] = useState(true);
+  const [recentOnly, setRecentOnly] = useState(!demo);      // the demo shows the whole recorded hour
   const horizon = pickHorizon(params.get('horizon'));
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
 
-  const status = live.update?.status;
-  const active = status === 'running' || status === 'paused';
   const load = useCallback((runId: string) => fetchForecasts(runId, horizon), [horizon]);
   const { report: fetched, loading, error } = useRunReport(watchedRunId, active, load);
   const sample = useSample(watchedRunId === null);

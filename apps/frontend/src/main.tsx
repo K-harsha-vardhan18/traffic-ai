@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router';
+import { demoPages } from '#demo/pages';
 import { Layout } from './components/Layout';
 import { Overview } from './pages/Overview';
 import { Network } from './pages/Network';
@@ -17,14 +18,14 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Overview /> },
       { path: 'network', element: <Network /> },
-      { path: 'runs', element: <Runs /> },
+      { path: 'runs', element: demoPages ? <demoPages.Runs /> : <Runs /> },
       { path: 'analytics', element: <Analytics /> },
       { path: 'forecasts', element: <Forecasts /> },
-      { path: 'play', element: <Play /> },
+      { path: 'play', element: demoPages ? <demoPages.Play /> : <Play /> },
       { path: '*', element: <NotFound /> },
     ],
   },
-]);
+], { basename: import.meta.env.BASE_URL });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

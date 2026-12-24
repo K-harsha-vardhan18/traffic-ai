@@ -9,6 +9,7 @@ npm.cmd ci
 npm.cmd run dev:frontend      # http://127.0.0.1:5173
 npm.cmd run check:frontend    # TypeScript
 npm.cmd run build:frontend    # production build in apps/frontend/dist
+npm.cmd run build:demo        # the online demo in apps/frontend/dist-demo
 ```
 
 ## Status: dashboard shell (step 10) and network view (step 11)
@@ -48,6 +49,17 @@ The page `/play` (`src/pages/Play.tsx`, decision 0027). `src/live/useGame.ts` pr
 WebSocket and fetches result and replay; `src/components/JunctionView.tsx` draws the junction on a canvas from the
 cars' real positions; `src/data/game.ts` has the rest (movement between two seconds, tally), tested by
 `tests/frontend-game.test.mjs`. The tally is in `localStorage` only.
+
+## Browser demo (step 29)
+`npm.cmd run build:demo` builds the dashboard for https://k-harsha-vardhan18.github.io/traffic-ai/ into `dist-demo`
+(decision 0028): the same pages, with the recordings in `demo/` instead of the API. Try it with
+`npx vite preview --mode demo --outDir dist-demo` in this folder.
+
+- The import alias `#demo` is `src/demo` in this build and `src/no-demo` (nothing) otherwise, so the normal build has no
+  demo code. `src/demo/data.ts` must not import pages, or the imports go round in a circle and the page stays blank.
+- `src/data/player.ts` is the player's arithmetic (tested by `tests/frontend-demo.test.mjs`), `src/demo/store.ts` keeps
+  which recording is open and where it is, `src/demo/files.ts` loads and unpacks the files.
+- A new page also needs an entry in `PAGES` in `vite.config.ts`, so that its address opens directly (a test checks this).
 
 ## Run controls (step 13)
 The **Runs** page reads `GET /v1/scenarios` for a **New run** form (scenario, controller, seed,

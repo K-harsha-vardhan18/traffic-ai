@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { demo } from '#demo/data';
 import { NetworkMap, QueueLegend, connections } from '../components/NetworkMap';
 import { CongestionBadge, SignalHeads, approachLabel } from '../components/traffic';
 import { Card } from '../components/ui';
@@ -67,7 +68,7 @@ export function Network() {
           <div className="mt-3"><QueueLegend /></div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
             Each road carries one line per direction, on the right-hand side; the dot marks the downstream end.
-            {hasData ? ` Incoming lanes are coloured by queue length; each intersection takes the colour of its longest lane queue, and busy or congested ones get a halo (${data.source === 'live' ? 'live run' : 'synthetic placeholder data'}).`
+            {hasData ? ` Incoming lanes are coloured by queue length; each intersection takes the colour of its longest lane queue, and busy or congested ones get a halo (${data.source === 'live' ? demo ? 'recorded run' : 'live run' : 'synthetic placeholder data'}).`
                      : ' Generator preview: no run data for this network.'}
             {' '}Select an intersection for details.
           </p>

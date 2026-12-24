@@ -1,7 +1,7 @@
 # Predictive Traffic Management System
 
 Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-28 and 25a, see CLAUDE.md Status): code-generated
+XGBoost and optimization. Implemented so far (plan steps 1-29 and 25a, see CLAUDE.md Status): code-generated
 SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
 a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, a predictive
 controller that uses both and keeps cars out of full roads between junctions, selectable on the Runs page,
@@ -18,6 +18,12 @@ control. The ranking hardly changes when SUMO's car-following model is switched 
 detector works perfectly in these runs (no sensor faults).
 
 Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
+
+## Online demo
+https://k-harsha-vardhan18.github.io/traffic-ai/ is the dashboard with recorded simulations, nothing to install:
+nine recorded hours (three controllers on the same cars in three scenarios, one of which the AI loses) and one recorded round
+of the game. Starting your own runs and playing the game need the setup below. The recordings are in
+`apps/frontend/demo` (decision 0028); every merge into `main` publishes the demo again.
 
 ## Quick start with Docker (recommended)
 Needs only Git and Docker Desktop (Compose v2). SUMO 1.28.0 and every Python dependency are

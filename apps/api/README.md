@@ -47,5 +47,9 @@ which model was used, or why the run has no forecasts. A failure in forecasting 
 A round of the game lives in memory (`games.py`): no database, and its files are deleted when it ends. Only the
 latest round can be read or replayed.
 
+`python -m traffic_api.demo record` simulates and records everything the browser demo shows (decision 0028), into
+`apps/frontend/demo`. It lives here because it needs the controllers, the forecasts and the game together. It refuses
+every seed that is not a tuning seed. `pick` and `pick-round` show how the seeds and the round were chosen.
+
 Tests: `apps/api/tests` (fake backend; needs `TEST_DATABASE_URL`, except `test_games_api.py`),
 `tests/test_api_simulation.py` and `tests/test_api_game.py` (real SUMO over HTTP).

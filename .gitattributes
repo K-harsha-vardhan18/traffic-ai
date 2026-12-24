@@ -6,3 +6,6 @@ Dockerfile  text eol=lf
 
 # Saved XGBoost models: their hashes are checked, so never convert them.
 *.ubj       binary
+
+# Recordings of the browser demo.
+*.gz        binary
