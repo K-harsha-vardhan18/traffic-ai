@@ -12,8 +12,8 @@ npm.cmd run build:frontend    # production build in apps/frontend/dist
 npm.cmd run build:demo        # the online demo in apps/frontend/dist-demo
 ```
 
-## Status: dashboard shell (step 10) and network view (step 11)
-Pages: Overview, Network, Runs, Analytics, Forecasts (plus a not-found page).
+## Pages
+Overview, Network, Runs, Analytics, Forecasts, Beat the AI (plus a not-found page).
 
 The Network page draws the road network in SVG (`src/components/NetworkMap.tsx`) from layouts
 written by the simulation's generator (`src/data/networks/*.json`; see
@@ -26,8 +26,8 @@ congested intersections get a halo on the map (congested ones pulse), and on the
 badge and border. The lanes use the same three colours. The same component draws the
 3-intersection corridor and a 3 x 4 grid preview.
 
-Placeholder data: Everything shown is
-**synthetic placeholder data** from `src/data/placeholder.json`, flagged in the header.
+Placeholder data: without a run, Overview and Network show **synthetic placeholder data** from
+`src/data/placeholder.json`, flagged in the header.
 
 - `run`, `recentRuns` and `observations` follow the shared contracts (SimulationRun 1.1.0,
   TrafficObservation 1.0.0). `tests/frontend-placeholder.test.mjs` (part of
@@ -66,8 +66,8 @@ The **Runs** page reads `GET /v1/scenarios` for a **New run** form (scenario, co
 duration; defaults from the scenario). **Start and watch** creates the run, starts it and opens
 the live dashboard. Below it, recent runs from `GET /v1/runs` (refreshed every 3 s) with
 **Watch** for runs this API controls. While watching a live run, the header has **Pause** /
-**Resume** and **Stop**; errors from the API (for example a 409) are shown next to them. Only
-`fixed_time` is registered today; new controllers appear in the form automatically.
+**Resume** and **Stop**; errors from the API (for example a 409) are shown next to them. New
+controllers appear in the form automatically.
 
 ## Live mode (step 12)
 Watch a run started through the API: paste its id into **Run id to watch live** in the header,
@@ -76,5 +76,3 @@ the Overview and Network pages switch to live values (header badge: Live, Run en
 live with the reason). The dev server proxies `/v1` and the WebSocket to the API at
 `http://127.0.0.1:8000`; set `TRAFFIC_API_URL` to use another. `src/data/view.ts` maps both the
 placeholder and live updates to one view, so the components do not care which is shown.
-
-Next: run controls in the browser (step 13), using the API's run endpoints.

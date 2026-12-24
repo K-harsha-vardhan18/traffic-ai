@@ -1,8 +1,7 @@
 # Module 1: SUMO network generator and runner
 
-Worktree: traffic-ai-simulation; branch: feature/sumo-simulation. Real SUMO integration
-was verified locally by the user on Windows with SUMO 1.28.0, as recorded below.
-No approved contracts have changed.
+Generates networks and traffic, runs SUMO 1.28.0, reads the road sensors, and has the baseline controllers, the
+KPIs and the comparisons. How it fits into the system: `docs/architecture.md`.
 
 ## Windows setup
 
@@ -15,7 +14,7 @@ See the [official TraCI guide](https://sumo.dlr.de/docs/TraCI/Interfacing_TraCI_
 Run in normal PowerShell, adjusting the SUMO path to your installation:
 
 ```powershell
-Set-Location 'C:\Users\synch\Documents\Codex\2026-11-17\implement-1-project-setup-sumo-network\outputs\traffic-ai-simulation'
+# From the repository root:
 py -3.12 -m venv .venv
 $env:SUMO_HOME = 'C:\Program Files (x86)\Eclipse\Sumo'
 $env:PATH = "$env:SUMO_HOME\bin;$env:PATH"
@@ -416,10 +415,9 @@ the foundation test/API extras in this worktree and run:
 
 ## Limitations
 
-No calibrated traffic model, pedestrian traffic, real-road signal safety guarantee,
-ML, optimization, database or HTTP integration. GUI inspection confirms movement, not
+No calibrated traffic model, pedestrian traffic or real-road signal safety guarantee. GUI inspection confirms movement, not
 real-world timing calibration or safety. Only regular grids are generated (no irregular
 spacing, one-way streets, or per-approach lane counts), and demand on larger grids is
 uncalibrated. Turn lanes run the full length of the road (no short turn bays), so a long left-turn
-queue never blocks through traffic, and a car turns at most once. Python/SUMO versions are not locked.
+queue never blocks through traffic, and a car turns at most once.
 High-demand runs can produce large diagnostic files.
