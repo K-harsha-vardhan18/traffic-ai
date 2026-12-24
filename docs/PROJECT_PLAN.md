@@ -127,7 +127,7 @@ Goal: Prove performance and make it easy for anyone to explore.
 
 28. **Build experiment comparison** — fixed-time, reactive, predictive under matched demand and seeds. *Done when:* comparison tables and charts generate automatically. (Decision 0026, choice A: `python -m traffic_simulation.experiment` runs all six controllers on `varied`, `grid` and `grid-jam` under Krauss and IDM and writes the tables, charts and a list of where `predictive` does not clearly win; the final run on the 20 test seeds, made once, is in `docs/results/step-28/`.)
 29. **Add a browser demo mode** — load recorded results without a live SUMO backend. *Done when:* a visitor can explore the dashboard without installing anything. (Decision 0028, approved 2026-12-24: nine recorded hours and one recorded round of the game on GitHub Pages, next to the averages of step 28.)
-30. **Finalize GitHub release** — automated tests, setup instructions, architecture diagram, screenshots, demo video. *Done when:* a fresh checkout reproduces a benchmark and the README links to a working demo.
+30. **Finalize GitHub release** — automated tests, setup instructions, architecture diagram, screenshots, demo video. *Done when:* a fresh checkout reproduces a benchmark and the README links to a working demo. (Done 2026-12-24; no license, by the maintainer's choice.)
 
 ---
 

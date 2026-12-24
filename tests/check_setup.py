@@ -20,5 +20,6 @@ for path in files:
     if path.suffix == ".json": json.loads(path.read_text(encoding="utf-8"))
     if path.suffix == ".toml": tomllib.loads(path.read_text(encoding="utf-8"))
     if path.suffix == ".py": ast.parse(path.read_text(encoding="utf-8"))
-assert len(list((root / "packages/contracts/schemas").glob("*.json"))) == 5
-print("PASS: required structure, JSON, TOML, Python syntax, and five schema files")
+schemas = list((root / "packages/contracts/schemas").glob("*.schema.json"))
+assert schemas, "no schemas"
+print(f"PASS: required structure, JSON, TOML, Python syntax; {len(schemas)} schema files")

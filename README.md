@@ -1,79 +1,170 @@
-# Predictive Traffic Management System
+# Traffic Signal AI
 
-Predictive traffic-signal control on SUMO: React/TypeScript, FastAPI, SUMO/TraCI, PostgreSQL,
-XGBoost and optimization. Implemented so far (plan steps 1-29 and 25a, see CLAUDE.md Status): code-generated
-SUMO grid networks, random scenarios, road sensors, live PostgreSQL ingestion, run control over HTTP,
-a live dashboard, arrival forecasts with XGBoost, a queueing model checked against SUMO, a predictive
-controller that uses both and keeps cars out of full roads between junctions, selectable on the Runs page,
-and five controllers to compare it with (fixed, Webster, reactive, Max-Pressure, SUMO's actuated). Two
-networks: a corridor of 3 signals and a grid of 12 with left-turn lanes (`grid`, and `grid-jam` with 2-3 times
-the traffic, where jams spread from road to road).
+Traffic lights that plan ahead. The controller reads road sensors, forecasts how many cars will arrive in the next
+minute, and every five seconds chooses how long each green should last. It is built and tested in the traffic simulator
+[SUMO](https://eclipse.dev/sumo/), against five other ways to run the same signals, with the same cars.
 
-**Results** (step 28, 20 held-out test seeds, both driving models; full report with charts:
-[docs/results/step-28/report.md](docs/results/step-28/report.md)): on the 12-signal grid the predictive
-controller has the lowest delay of all six on every seed (8-10 s less per vehicle than SUMO's
-actuated signals). On the corridor it ties with actuated and beats the other four. On the overloaded grid Webster's
-fixed plan beats it by 11-12 s, although it keeps jams from spreading far better than actuated and reactive
-control. The ranking hardly changes when SUMO's car-following model is switched from Krauss to IDM. Every
-detector works perfectly in these runs (no sensor faults).
+**[Try it in your browser](https://k-harsha-vardhan18.github.io/traffic-ai/)**, nothing to install ·
+[Watch the video](https://k-harsha-vardhan18.github.io/traffic-ai/demo.mp4) (54 s, no sound) · [Full results](docs/results/step-28/report.md)
 
-Read AGENTS.md, CLAUDE.md, docs/architecture.md and docs/interfaces.md before starting module work.
+![The same rush-hour moment on 12 junctions, first run by the AI, then with fixed signal times](docs/media/demo.gif)
 
-## Online demo
-https://k-harsha-vardhan18.github.io/traffic-ai/ is the dashboard with recorded simulations, nothing to install:
-nine recorded hours (three controllers on the same cars in three scenarios, one of which the AI loses) and one recorded round
-of the game. Starting your own runs and playing the game need the setup below. The recordings are in
-`apps/frontend/demo` (decision 0028); every merge into `main` publishes the demo again.
+*One moment of one recorded run, first with the AI, then with fixed signal times. The averages are below.*
 
-## Quick start with Docker (recommended)
-Needs only Git and Docker Desktop (Compose v2). SUMO 1.28.0 and every Python dependency are
-pinned inside the images (`constraints.txt`, `infrastructure/Dockerfile`).
+## Results
 
-```powershell
-Copy-Item .env.example .env
-# PostgreSQL + migrations + API (http://127.0.0.1:8000/healthz, docs at /docs)
+Average delay per car in seconds, over 20 random traffic patterns that were kept aside for this test. Lower is better.
+
+| Controller | Grid, 12 signals | Corridor, 3 signals | Overloaded grid, 12 signals |
+| --- | ---: | ---: | ---: |
+| **AI (`predictive`)** | **72.4** | 79.9 | 227.1 |
+| `actuated` (SUMO's own, extends greens while cars arrive) | 82.7 | **78.9** | 259.9 |
+| `reactive` (green for the longer queue) | 86.7 | 93.5 | 231.7 |
+| `webster` (fixed plan, calculated for the average traffic) | 100.8 | 129.0 | **216.1** |
+| `fixed_time` (equal fixed times) | 101.8 | 129.2 | 295.8 |
+| `max_pressure` | 134.6 | 97.5 | 636.6 |
+
+- **Grid:** the AI is best, ahead of every other controller on all 20 patterns.
+- **Corridor:** no clear difference between the AI and `actuated`. Both are clearly ahead of the rest.
+- **Overloaded grid:** the AI loses to `webster` by 11 s. Its leads over `reactive` and `actuated` are not certain.
+
+The picture is similar with a second driving model (IDM instead of Krauss). The
+[report](docs/results/step-28/report.md) has the uncertainties, both driving models and all other measures; the AI's
+settings were chosen on different traffic than this test.
+
+## What it looks like
+
+| | |
+| --- | --- |
+| ![Map of 12 junctions, coloured by queue length](docs/media/network.png) **Network:** queues and signals, live or recorded | ![Predicted and real arrivals per approach](docs/media/forecasts.png) **Forecasts:** predicted and real arrivals |
+| ![Recorded runs next to the averages](docs/media/runs.png) **Runs** in the online demo | ![Two views of one junction from above](docs/media/play.png) **Beat the AI:** the same junction, two ways to run it |
+
+## How it works
+
+1. Two sensors in each lane count cars. The controller sees only what real sensors could: never exact positions.
+2. A model (XGBoost) forecasts the arrivals on every lane for the next 15 to 60 seconds, with a range.
+3. A queueing model works out what about 200 signal plans per junction would lead to, and the best one is used.
+4. The controller only sets how long a green lasts, between 5 and 60 seconds. Yellow and all-red stay automatic.
+
+Everything around it is in this repository too: random traffic and networks from code, live control over an API (FastAPI),
+storage in PostgreSQL, and a dashboard (React). [docs/architecture.md](docs/architecture.md) has diagrams of the whole system.
+
+## Run it yourself
+
+You need [Git](https://git-scm.com/) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Compose v2). SUMO
+1.28.0 and every Python package are inside the images, in exact versions. The commands work in PowerShell and in
+Linux and macOS shells. The first build downloads about 700 MB, which takes several minutes, or longer on a slow
+connection. The images need about 2.5 GB of disk space.
+
+```shell
+git clone https://github.com/K-harsha-vardhan18/traffic-ai.git
+cd traffic-ai
+cp .env.example .env
 docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wait
-# One simulation, ingested into PostgreSQL live while it runs (SCENARIO: low, medium, high, varied, grid, grid-jam)
-$env:SCENARIO = "low"; docker compose --env-file .env -f infrastructure/compose.yaml --profile sim run --rm simulate --duration 120
-# Look at the data
-docker compose --env-file .env -f infrastructure/compose.yaml exec postgres psql -U traffic -d traffic -c "SELECT run_id, scenario_id, status FROM simulation_runs"
-# Full Python test suite against the stack's PostgreSQL, with real SUMO
-docker compose --env-file .env -f infrastructure/compose.yaml --profile test run --rm test
-# Stop (keeps data); add -v to also delete the database and run volumes
+```
+
+This starts PostgreSQL and the API (http://127.0.0.1:8000/docs). Both can only be reached from your own computer.
+
+### Reproduce a benchmark
+Three controllers on the same hour of traffic on the corridor, simulated from scratch. This took 6 minutes on a laptop; the
+results appear when the runs are done:
+
+```shell
+docker compose --env-file .env -f infrastructure/compose.yaml run --rm --no-deps --entrypoint python simulate -m traffic_simulation.compare --scenario varied --seeds 2001 --controllers predictive actuated fixed_time --workers 3 --output /runs/benchmark
+```
+
+Expected average delays: `predictive` **210.7 s**, `actuated` **225.2 s**, `fixed_time` **261.1 s**. These are the numbers the online
+demo shows for this hour, a busier one than most. The same seed always gives the same cars. To run it again, choose another
+name instead of `benchmark`. In Git Bash on Windows, write `//runs/benchmark` with two slashes.
+
+With `--scenario grid --seeds 2008` (12 signals, about 10 minutes) the expected values are 73.1, 83.4 and 101.9 s.
+
+The test patterns behind the results table (seeds 9001-9020) are used up, so this command refuses them.
+
+### Use the dashboard
+Needs [Node.js](https://nodejs.org/) 22.12 or newer. With the stack from above running (in PowerShell, write `npm.cmd` if
+`npm` is blocked):
+
+```shell
+npm ci
+npm run dev:frontend
+```
+
+Open http://127.0.0.1:5173/runs, choose a scenario and a controller, and press **Start and watch**. The header pauses, resumes and
+stops the run. **Analytics** shows queues, traffic and delay per junction, **Forecasts** what the model expected and what came.
+
+### Beat the AI
+Open http://127.0.0.1:5173/play: you run one junction for three minutes and decide only when a green ends (button or
+space bar), while the AI runs the same junction with the same cars. The lower total delay wins, and afterwards both sides are
+replayed next to each other. A round number (1-999) always gives the same cars. It is a game, not an evaluation: one round
+can be luck, and over 40 rounds the AI was level with a simple rule that never looks away.
+
+### Stop
+```shell
 docker compose --env-file .env -f infrastructure/compose.yaml down
 ```
 
-The Compose project is named `traffic-ai`, so it does not touch other Compose projects. Host
-ports are loopback-only: PostgreSQL on 5433 (avoids a local PostgreSQL on 5432) and the API on
-8000; change `POSTGRES_PORT`/`API_PORT` in `.env` if needed. Run outputs live in the `runs`
-volume. CI (`.github/workflows/ci.yml`) runs these same commands.
+This keeps the data. With `-v` at the end, it also deletes this project's database and runs.
 
-### Control a run from the browser
-`npm.cmd ci`, then `npm.cmd run dev:frontend` and open http://127.0.0.1:5173/runs: pick a scenario
-and controller, press **Start and watch**, then pause, resume or stop from the header. The
-dev server forwards API calls to the stack's API on port 8000. **Analytics** (or **Charts** in
-the run list) shows queue length, arrival rate vs throughput and mean delay per intersection,
-one point per 60 s window (`TRAFFIC_KPI_WINDOW_S`), refreshed while the run is live.
-**Forecasts** shows how many vehicles the model expects at each approach, with a range, next to
-the number that really arrived. Choose the scenario `varied` for the kind of traffic the model was
-trained on; runs with a test seed (9001-9020) get no forecasts.
+## Known limitations
 
-### Beat the AI
-Open **Beat the AI** (http://127.0.0.1:5173/play): you run one junction for three minutes and decide only when
-a green ends (button or space bar), while the predictive controller runs the same junction with the same cars.
-The lower total delay wins; afterwards both sides are replayed next to each other. A round number (1-999)
-always gives the same cars. It is a game, not an evaluation: one round can be luck, and over 40 rounds the AI
-was level with a simple rule that never looks away (decision 0027).
+- **Simulation only.** Traffic is random within ranges we assumed, not measured on real roads. Nothing here is certified for, or
+  connected to, real signals.
+- **Perfect sensors.** No sensor misses a car, breaks or reports late. The results hold only for that.
+- **It does not always win**, see the results above. When far more cars come than fit, no controller here keeps waits short: on
+  the overloaded grid, 18% of cars wait over five minutes with the AI.
+- **Simple roads.** Regular grids of 3 and 12 signals, with cars, trucks and buses. No pedestrians, cyclists, trams or priority for
+  buses.
+- **Broken-down cars** between two junctions are handled hardly better than by the other controllers.
+- **Forecasts fit the traffic they learned from.** With cars only and heavy traffic (scenarios `medium` and `high`) they
+  expect too few cars.
+- **For one computer.** The API has no login and runs one simulation at a time; restarting it ends the run.
+
+## For developers
+
+| Read | For |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | How the parts work together |
+| [docs/interfaces.md](docs/interfaces.md) | Every endpoint, file and message |
+| [docs/decisions](docs/decisions) | Why things are the way they are, in 28 records |
+| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | The plan, with a "done when" for every step |
+| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Working rules, all commands, detailed status |
+
+### Tests
+The full Python test suite, with real SUMO and PostgreSQL, as in CI (about half an hour):
+
+```shell
+docker compose --env-file .env -f infrastructure/compose.yaml --profile test run --rm --build test
+```
+
+The contract tests and the dashboard, after `npm ci`:
+
+```shell
+npm run test:contracts
+npm run check:frontend
+npm run build:frontend
+npm run build:demo
+```
+
+### Without Docker
+Needs Python 3.12 and SUMO 1.28.0 on PATH. PowerShell, in the repository's folder (on Linux and macOS, `.venv/bin/python`):
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -c constraints.txt -e ".[dev]" -e services/simulation -e "services/ingestion[test]" -e "services/forecasting[model]" -e services/optimization -e apps/api
+.venv\Scripts\python.exe -m traffic_simulation --scenario varied --controller predictive --output artifacts/my-run
+.venv\Scripts\python.exe -m pytest services/optimization/tests
+```
+
+Tests that need PostgreSQL skip unless `TEST_DATABASE_URL` is set.
 
 ### Control a run over HTTP
-With the stack up, the API starts SUMO runs itself and stores their data live
-(`docs/interfaces.md`, decision 0006). Runs are paced at 10x real time by default
-(`TRAFFIC_SIM_SPEED` in `.env`; 0 = as fast as possible).
+Runs play at 10x real time (`TRAFFIC_SIM_SPEED` in `.env`; 0 = as fast as possible). In PowerShell, with the stack running:
 
 ```powershell
 $api = "http://127.0.0.1:8000"; $run = [guid]::NewGuid().ToString()
 Invoke-RestMethod -Method Post "$api/v1/runs" -ContentType "application/json" -Body (@{
-    schema_version = "1.2.0"; run_id = $run; scenario_id = "low"; controller_type = "fixed_time"; seed = 42
+    schema_version = "1.2.0"; run_id = $run; scenario_id = "varied"; controller_type = "predictive"; seed = 42
     duration_s = 300; step_length_s = 1; status = "created" } | ConvertTo-Json)
 function Send-RunCommand($action) {
     Invoke-RestMethod -Method Post "$api/v1/runs/$run/commands" -ContentType "application/json" -Body (@{
@@ -81,75 +172,15 @@ function Send-RunCommand($action) {
         action = $action } | ConvertTo-Json)
 }
 Send-RunCommand start    # then: pause, resume, stop
-# Watch it live: npm.cmd run dev:frontend, then open http://127.0.0.1:5173/?run=$run
 Invoke-RestMethod "$api/v1/runs/$run"
-Invoke-RestMethod "$api/v1/runs/$run/kpis"   # TrafficKpis: queues, rates, delay per window
-Invoke-RestMethod "$api/v1/runs/$run/forecasts?horizon_s=60"   # ForecastReport: predicted and real arrivals
+Invoke-RestMethod "$api/v1/runs/$run/kpis"   # queues, traffic and delay per window
 ```
 
-## Layout
-apps/frontend and apps/api are user-facing entry points. services/ contains simulation,
-ingestion, forecasting and optimization packages. packages/contracts/ holds canonical
-schemas and synthetic fixtures. database/migrations/ reserves persistence changes;
-infrastructure/ holds local configuration; tests/ holds foundation and contract checks;
-docs/decisions/ records cross-module choices.
+### Contributing changes
+Work happens on feature branches that are merged into `main`; CI runs on every push and pull request. Every merge into `main`
+publishes the online demo again.
 
-## Local development (PowerShell, repository root)
-For working on the code without containers. Requires Python 3.11+ (3.12 used), Node 22.12+, npm,
-Git, and SUMO 1.28.0 on PATH for simulation work. Install with `-c constraints.txt` for the exact
-versions used in containers and CI. CLAUDE.md lists the full set of commands.
+## License
 
-```powershell
-python -m venv .venv
-.venv/Scripts/python -m pip install -c constraints.txt -e services/simulation -e services/ingestion -e "services/forecasting[model]" -e services/optimization -e apps/api -e ".[dev]"
-# Run endpoints need PostgreSQL (DATABASE_URL, migrated) and SUMO; /healthz works without them.
-.venv/Scripts/python -m uvicorn traffic_api.main:app --host 127.0.0.1 --port 8000
-```
-
-In another shell:
-```powershell
-npm.cmd install
-npm.cmd run dev:frontend
-```
-
-On POSIX use `.venv/bin/python` and `npm`. Some Windows Python distributions also create
-`.venv/bin/python.exe`; use that path instead of Scripts when present. Windows uses npm.cmd to avoid requiring changes
-to PowerShell's script execution policy. API docs are at http://127.0.0.1:8000/docs;
-the frontend prints its own local URL (http://127.0.0.1:5173) and shows the dashboard shell
-with synthetic placeholder data (apps/frontend/README.md).
-
-Install only the service you work on, e.g. `.venv/Scripts/python -m pip install -e services/simulation`
-(`services/forecasting` and `services/optimization` also need `services/simulation` in the same
-command; `apps/api` needs simulation, ingestion and forecasting). TraCI is a client dependency;
-installing it does not install the SUMO executable. Match client/server versions later.
-
-```powershell
-Copy-Item .env.example .env
-docker compose --env-file .env -f infrastructure/compose.yaml up -d postgres
-docker compose --env-file .env -f infrastructure/compose.yaml down
-```
-
-The database uses a persistent named volume; down preserves it. Do not use these sample
-credentials in production. Apply migrations with `python -m database.migrate`.
-
-## Checks
-```powershell
-python tests/check_setup.py
-.venv/Scripts/python -m pytest
-npm.cmd run check:frontend
-npm.cmd run test:contracts
-npm.cmd run build:frontend
-docker compose --env-file .env.example -f infrastructure/compose.yaml config --quiet
-```
-
-The setup check needs only Python's standard library. Pytest validates canonical schemas,
-positive/negative contract payloads and API liveness in-process. The SUMO/PostgreSQL integration
-tests under tests/, services/ and apps/api/tests (including run control over HTTP) need
-`TEST_DATABASE_URL` and SUMO and otherwise skip; CI fails if any of them skip. Frontend checks require npm install first.
-Python versions are pinned in `constraints.txt`; the npm lockfile is included (`npm.cmd ci`).
-The Node contract tests provide a second validator for the same shared schemas and fixtures.
-No system-wide software installation is required by these commands.
-
-Integrated work is on `main` at https://github.com/K-harsha-vardhan18/traffic-ai (local branch
-`integration/phase-1-2` tracks it). New work goes on feature branches merged into `main`;
-CI runs on every push and pull request.
+No license is granted: all rights reserved. You may read the code here and run it to try it out, but not reuse, change or
+redistribute it without permission. SUMO and the packages it uses have their own licenses.

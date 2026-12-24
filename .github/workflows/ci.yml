@@ -104,3 +104,4 @@ jobs:
       - run: npm run check:frontend
       - run: npm run build:frontend
       - run: npm run build:demo
+      - run: python3 tests/check_setup.py
