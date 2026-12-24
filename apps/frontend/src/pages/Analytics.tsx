@@ -16,10 +16,9 @@ const SAMPLE = sample as TrafficKpis;
 const one = (value: number | null, digits = 1) => (value === null ? '–' : value.toFixed(digits));
 
 export function Analytics() {
-  const { watchedRunId, live } = useDashboard();
+  const { watchedRunId, changing } = useDashboard();
   const [params, setParams] = useSearchParams();
-  const status = live.update?.status;
-  const { report: fetched, loading, error } = useRunReport(watchedRunId, status === 'running' || status === 'paused', fetchKpis);
+  const { report: fetched, loading, error } = useRunReport(watchedRunId, changing, fetchKpis);
   const kpis = watchedRunId ? fetched : SAMPLE;
 
   const ids = useMemo(() => (kpis ? kpiIntersectionIds(kpis) : []), [kpis]);
@@ -40,7 +39,7 @@ export function Analytics() {
           Queue lengths, arrival rates and delay per intersection
           {kpis && `, one point per ${kpis.window_s} s window · up to ${formatClock(kpis.simulation_time_s)} simulated`}
           {watchedRunId
-            ? status === 'running' || status === 'paused' ? ' · live, refreshed every 5 s' : ' · run KPIs'
+            ? changing ? ' · live, refreshed every 5 s' : ' · run KPIs'
             : ' · sample from a recorded SUMO run'}
         </p>
       </div>

@@ -13,6 +13,7 @@
 **/.ruff_cache
 artifacts
 **/dist
+**/dist-demo
 **/build
 .env
 .env.*

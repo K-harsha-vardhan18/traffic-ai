@@ -13,6 +13,11 @@
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "paths": {
+      "#demo/*": [
+        "./src/no-demo/*"
+      ]
+    },
     "types": [
       "vite/client"
     ]

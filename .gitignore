@@ -18,6 +18,7 @@ __pycache__/
 *.key
 node_modules/
 dist/
+dist-demo/
 build/
 .coverage
 .coverage.*

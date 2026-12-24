@@ -1,4 +1,5 @@
 // Calls to the traffic API (same origin; the Vite dev server proxies /v1 to it).
+import { demo } from '#demo/data';
 import type { CommandAction, ForecastReport, GameAction, GameReplay, GameRound, ScenarioCatalog, SimulationRun, TrafficKpis } from './contracts';
 
 export class ApiError extends Error {
@@ -6,6 +7,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (demo) throw new ApiError('The online demo has recorded runs only.', 0);
   let response: Response;
   try {
     response = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
@@ -39,11 +41,12 @@ export const sendCommand = (runId: string, action: CommandAction) =>
   });
 
 /** TrafficKpis for a run: live while it runs in the API, else its kpis.json (decision 0010). */
-export const fetchKpis = (runId: string) => request<TrafficKpis>(`/v1/runs/${encodeURIComponent(runId)}/kpis`);
+export const fetchKpis = demo?.fetchKpis
+  ?? ((runId: string) => request<TrafficKpis>(`/v1/runs/${encodeURIComponent(runId)}/kpis`));
 
 /** ForecastReport for one horizon: live, else the run's forecast_report.json (decision 0018). */
-export const fetchForecasts = (runId: string, horizonS: number) =>
-  request<ForecastReport>(`/v1/runs/${encodeURIComponent(runId)}/forecasts?horizon_s=${horizonS}`);
+export const fetchForecasts = demo?.fetchForecasts ?? ((runId: string, horizonS: number) =>
+  request<ForecastReport>(`/v1/runs/${encodeURIComponent(runId)}/forecasts?horizon_s=${horizonS}`));
 
 // "Beat the AI" (decision 0027)
 export const createRound = (roundNumber: number, speed: 1 | 2) =>

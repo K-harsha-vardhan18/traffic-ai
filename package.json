@@ -8,8 +8,9 @@
   "scripts": {
     "dev:frontend": "npm run dev --workspace @traffic-ai/frontend",
     "build:frontend": "npm run build --workspace @traffic-ai/frontend",
+    "build:demo": "npm run build:demo --workspace @traffic-ai/frontend",
     "check:frontend": "npm run typecheck --workspace @traffic-ai/frontend",
-    "test:contracts": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/contracts.test.mjs tests/frontend-placeholder.test.mjs tests/frontend-kpis.test.mjs tests/frontend-congestion.test.mjs tests/frontend-forecasts.test.mjs tests/frontend-game.test.mjs"
+    "test:contracts": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/contracts.test.mjs tests/frontend-placeholder.test.mjs tests/frontend-kpis.test.mjs tests/frontend-congestion.test.mjs tests/frontend-forecasts.test.mjs tests/frontend-game.test.mjs tests/frontend-demo.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
