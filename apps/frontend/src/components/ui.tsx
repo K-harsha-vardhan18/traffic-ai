@@ -33,7 +33,7 @@ export function SyntheticBadge() {
   return (
     <span
       className="inline-flex items-center rounded-md border border-dashed border-amber-500/60 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-      title="Placeholder values for the dashboard shell. Live SUMO data arrives in plan step 12."
+      title="Example values, not a simulation. Start a run on the Runs page to see live data."
     >
       Synthetic placeholder data
     </span>

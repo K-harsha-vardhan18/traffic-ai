@@ -66,7 +66,8 @@ docker compose --env-file .env -f infrastructure/compose.yaml up -d --build --wa
 This starts PostgreSQL and the API (http://127.0.0.1:8000/docs). Both can only be reached from your own computer.
 
 ### Reproduce a benchmark
-Three controllers on the same hour of traffic on the corridor, simulated from scratch:
+Three controllers on the same hour of traffic on the corridor, simulated from scratch. This took 6 minutes on a laptop; the
+results appear when the runs are done:
 
 ```shell
 docker compose --env-file .env -f infrastructure/compose.yaml run --rm --no-deps --entrypoint python simulate -m traffic_simulation.compare --scenario varied --seeds 2001 --controllers predictive actuated fixed_time --workers 3 --output /runs/benchmark
@@ -74,8 +75,9 @@ docker compose --env-file .env -f infrastructure/compose.yaml run --rm --no-deps
 
 Expected average delays: `predictive` **210.7 s**, `actuated` **225.2 s**, `fixed_time` **261.1 s**. These are the numbers the online
 demo shows for this hour, a busier one than most. The same seed always gives the same cars. To run it again, choose another
-name instead of `benchmark`. With `--scenario grid --seeds 2008` the expected values are 73.1, 83.4 and 101.9 s, which takes
-longer.
+name instead of `benchmark`. In Git Bash on Windows, write `//runs/benchmark` with two slashes.
+
+With `--scenario grid --seeds 2008` (12 signals, about 10 minutes) the expected values are 73.1, 83.4 and 101.9 s.
 
 The test patterns behind the results table (seeds 9001-9020) are used up, so this command refuses them.
 
