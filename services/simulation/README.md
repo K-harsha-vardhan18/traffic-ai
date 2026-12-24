@@ -223,8 +223,32 @@ that feeds it, and the longest chain of roads that filled up one after the other
 failed, decision 0023), collisions and teleports. A second table has
 the delay and the longest wait per road where cars enter, so that nobody's gain hides somebody's loss
 (change 6). Everything is also in `comparison.json`. Delay is time lost compared with driving freely, plus the time
-spent waiting to enter; cars still on their way at the end count too. Test seeds are refused: the final
-comparison is plan step 28.
+spent waiting to enter; cars still on their way at the end count too. `--car-following IDM` drives every
+vehicle with SUMO's IDM instead of its default Krauss (change 11, decision 0026; without it SUMO starts exactly as
+before). Test seeds are refused: the final comparison is `traffic_simulation.experiment`.
+
+## The experiment comparison (step 28)
+
+```powershell
+# A development run: every scenario, both driving models, all controllers, the tuning seeds (or --seeds):
+.venv\Scripts\python.exe -m traffic_simulation.experiment run --output artifacts/experiment-dev --workers 12
+# Rebuild its tables and charts without simulating:
+.venv\Scripts\python.exe -m traffic_simulation.experiment report --from artifacts/experiment-dev
+```
+
+`run` simulates `varied`, `grid` and `grid-jam` under Krauss and IDM with every controller and seed, and appends
+each finished run to `runs.jsonl`; started again with the same directory it finishes what is missing. Then it
+writes `summary.json`, `report.md` and SVG charts (`traffic_simulation/report.py`): per scenario and driving
+model the rank and delay of every controller, `predictive` minus each other controller paired by seed with a 95%
+interval and a verdict ("better" only if the whole interval is below 0), every case where it does not clearly win,
+the ranking under both driving models, spillback, fairness, fallbacks, collisions and teleports. `--forecast`
+adds the report of `traffic_forecasting.final_test`.
+
+`run --final --this-is-the-final-comparison` is the final comparison: the 20 test seeds, the whole plan, each
+scenario for its full duration, once (decision 0026). It runs only from a committed working tree and records the
+commit; write it under `artifacts/` (ignored by git) and copy the finished report into `docs/results/`. It was
+made on 2026-12-21/22: [docs/results/step-28/report.md](../../docs/results/step-28/report.md). Do not run it
+again; the test seeds are used up. Fixes to how results are shown go through `report --from`.
 
 ## Network and reproducibility
 

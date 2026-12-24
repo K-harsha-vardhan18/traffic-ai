@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from .baselines import settings_of, signal_program
 from .network import junction_ids, onward_lanes, turn_shares, write_connections, write_plain_xml
 from .rundir import write_json_atomic
-from .scenario import demand_document, write_routes
+from .scenario import CAR_FOLLOWING, demand_document, write_routes
 from .sensors import place_detectors
 from .vehicles import CAR
 
@@ -194,6 +194,8 @@ class TraCIBackend:
                    "--time-to-teleport", f"{config.time_to_teleport:g}"]
         if config.gui:
             command += ["--start", "true"]
+        if config.car_following != CAR_FOLLOWING[0]:     # Krauss runs start SUMO exactly as before (decision 0026)
+            command += ["--carfollow.model", config.car_following]
         if self.tripinfo_output:
             command += ["--tripinfo-output", str(self.directory / "tripinfo.xml")]
             if self.unfinished_trips:
@@ -224,7 +226,9 @@ class TraCIBackend:
                              # Phases and movements, for the queueing model (decision 0019).
                              "signals": self.signal_facts,
                              # What the controller ran with, also when these are the tuned values (decision 0020).
-                             "controller_settings": settings_of(config.controller)}
+                             "controller_settings": settings_of(config.controller),
+                             # The driving model of every vehicle (change 11, decision 0026).
+                             "car_following": config.car_following}
         except BaseException:
             self.close()
             raise

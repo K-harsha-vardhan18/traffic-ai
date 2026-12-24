@@ -285,13 +285,24 @@ class Commands(Temporary):
         if importlib.util.find_spec("traci") is None:
             self.skipTest("Install simulation dependencies")
         with patch.dict(seed_split.SPLITS, {"test": range(7001, 7003)}):
-            report = final_test.final_test(MODELS_DIR / DEFAULT_VERSION, self.root / "o", duration=300)
+            report = final_test.final_test(MODELS_DIR / DEFAULT_VERSION, self.root / "o", duration=300, scenarios=["varied", "low"])
         self.assertEqual(report, json.loads((self.root / "o" / "report.json").read_text()))
         self.assertEqual(report["scores"]["seeds"], [7001, 7002])
         self.assertEqual(report["trained_on_seeds"], seeds("train"))
+        self.assertEqual(report["trained_on_scenarios"], ["grid", "varied"])
+        self.assertEqual(report["scenarios"], ["varied", "low"])
+        # Only varied counts in the main scores; low (never trained on) is scored on its own (decision 0026).
         self.assertEqual(report["scores"]["groups"]["all"]["rows"], 4 * 37 * 12)
-        self.assertEqual(sorted(p.name for p in (self.root / "o" / "runs").iterdir()),
-                         [f"{s}-{c}" for s in (7001, 7002) for c in ("fixed_time", "random_green")])
+        self.assertEqual(list(report["not_trained_on"]), ["low"])
+        self.assertEqual(report["not_trained_on"]["low"]["seeds"], [7001, 7002])
+        self.assertEqual(report["not_trained_on"]["low"]["groups"]["all"]["rows"], 4 * 37 * 12)
+        for scenario in ("varied", "low"):
+            self.assertEqual(sorted(p.name for p in (self.root / "o" / "runs" / scenario).iterdir()),
+                             [f"{s}-{c}" for s in (7001, 7002) for c in ("fixed_time", "random_green")])
+
+    def test_the_final_test_needs_a_scenario_the_model_learned(self):
+        with self.assertRaisesRegex(ValueError, "trained on: grid, varied"):
+            final_test.final_test(MODELS_DIR / DEFAULT_VERSION, self.root / "o", scenarios=["low"])
 
 
 if __name__ == "__main__":

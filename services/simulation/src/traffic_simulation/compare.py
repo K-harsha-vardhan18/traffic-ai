@@ -16,6 +16,9 @@ in which a lane had green and a waiting vehicle while a road behind its junction
 How a jam spreads (decision 0025): how long roads between junctions and entry roads were full (blocked,
 lane-seconds per hour), how many spillbacks were passed on from a full road to a lane that feeds it, and the
 longest chain of roads that filled up one after the other (``spread.py``).
+
+``--car-following IDM`` runs every vehicle with SUMO's IDM instead of Krauss (change 11, decision 0026). The final
+comparison on the test seeds is ``traffic_simulation.experiment``.
 """
 from __future__ import annotations
 
@@ -34,12 +37,12 @@ from .controllers import FixedTimeController, all_controllers
 from .fullroads import FullRoads
 from .rundir import write_json_atomic
 from .runner import Runner
-from .scenario import Config, available_scenarios, load_scenario
+from .scenario import CAR_FOLLOWING, Config, available_scenarios, load_scenario
 from .seeds import DEVELOPMENT, require_development, seeds, split_of
 from .spillback import SpillbackDetector
 from .spread import feeds, spread
 
-FORMAT = "traffic-ai/comparison@5"
+FORMAT = "traffic-ai/comparison@6"
 REFERENCE = FixedTimeController.name
 LONG_WAIT_S = 300
 # 97.5% points of Student's t distribution, by degrees of freedom; 1.96 is close enough beyond 30.
@@ -100,12 +103,12 @@ def trip_statistics(path: Path, roads: Mapping[str, str] | None = None) -> dict[
                       for road, own in sorted(by_road.items())}}
 
 
-def run_once(config: Config, check_seeds=require_development) -> dict[str, Any]:
-    """Simulate one run and measure it; nothing is kept on disk."""
+def run_once(config: Config, check_seeds=require_development, final_test: bool = False) -> dict[str, Any]:
+    """Simulate one run and measure it; nothing is kept on disk. ``final_test`` only for the final comparison."""
     check_seeds([config.seed])
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
         backend = TraCIBackend(directory, tripinfo_output=True, unfinished_trips=True)
-        runner = Runner(config, backend, lambda row: None)
+        runner = Runner(config, backend, lambda row: None, final_test=final_test)
         try:
             runner.start()
             spillback = SpillbackDetector.from_backend(backend, config.step_length)
@@ -121,28 +124,29 @@ def run_once(config: Config, check_seeds=require_development) -> dict[str, Any]:
         blocked_s = {kind: sum(lane["blocked_s"] for lane in spilled["lanes"] if lane["upstream_kind"] == kind) for kind in ("signal", "entry")}
         said = runner.controller.report() or {}
         return {"controller": config.controller.type, "settings": backend.metadata["controller_settings"], "seed": config.seed,
+                "car_following": config.car_following,
                 **trip_statistics(Path(directory) / "tripinfo.xml", entry_roads(Path(directory) / "demand.rou.xml")),
                 "longest_red_s": max(red.longest_s.values()), "longest_red_by_road_s": dict(sorted(red.longest_s.items())),
                 "spillbacks_between_junctions": len(blocked), "green_into_full_road_s": full.green_into_full_s,
                 "blocked_between_junctions_s": blocked_s["signal"], "blocked_entries_s": blocked_s["entry"],
                 **spread(spilled["events"], feeds(backend.signal_facts)),
-                "simulated_s": runner.time, "controller_fallbacks": said.get("fallbacks", 0),
+                "simulated_s": runner.time, "controller_fallbacks": said.get("fallbacks", 0), "decision_ms": said.get("decision_ms"),
                 "teleports": runner.teleports, "collisions": runner.collisions}
 
 
 def run_all(configs: Iterable[Config], workers: int = 1, report: Callable[[dict], None] = lambda run: None,
-            check_seeds=require_development) -> list[dict[str, Any]]:
+            check_seeds=require_development, final_test: bool = False) -> list[dict[str, Any]]:
     """In the order given. All seeds are checked before anything is simulated."""
     configs, runs = list(configs), []
     check_seeds([config.seed for config in configs])
     if workers == 1:
-        results = (run_once(config, check_seeds) for config in configs)
+        results = (run_once(config, check_seeds, final_test) for config in configs)
         for run in results:
             report(run)
             runs.append(run)
         return runs
     with ProcessPoolExecutor(workers) as pool:
-        for run in pool.map(run_once, configs, [check_seeds] * len(configs)):
+        for run in pool.map(run_once, configs, [check_seeds] * len(configs), [final_test] * len(configs)):
             report(run)
             runs.append(run)
     return runs
@@ -240,8 +244,9 @@ def road_table(rows: list[Mapping[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def document(scenario: str, duration_s: float, runs: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"format": FORMAT, "scenario_id": scenario, "duration_s": duration_s, "seeds": sorted({run["seed"] for run in runs}),
+def document(scenario: str, duration_s: float, runs: list[dict[str, Any]], car_following: str = CAR_FOLLOWING[0]) -> dict[str, Any]:
+    return {"format": FORMAT, "scenario_id": scenario, "duration_s": duration_s, "car_following": car_following,
+            "seeds": sorted({run["seed"] for run in runs}),
             "note": "actuated decides in every simulation step, the other controllers at every decision interval",
             "summary": summarize(runs), "runs": runs}
 
@@ -253,17 +258,19 @@ def main(argv=None) -> int:
     parser.add_argument("--controllers", nargs="+", choices=sorted(all_controllers()), default=sorted(all_controllers()))
     parser.add_argument("--seeds", type=int, nargs="+", help=f"Default: the tuning seeds. Only {' and '.join(DEVELOPMENT)} seeds")
     parser.add_argument("--duration", type=float, help="Default: the scenario's own duration")
+    parser.add_argument("--car-following", choices=CAR_FOLLOWING, default=CAR_FOLLOWING[0],
+                        help="SUMO's driving model for every vehicle (default: %(default)s)")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     args = parser.parse_args(argv)
     try:
         chosen = sorted(set(args.seeds or seeds("tuning")))
         require_development(chosen)
         args.output.mkdir(parents=True, exist_ok=False)
-        configs = [load_scenario(args.scenario, seed=seed, duration=args.duration, controller_type=name)
+        configs = [load_scenario(args.scenario, seed=seed, duration=args.duration, controller_type=name, car_following=args.car_following)
                    for seed in chosen for name in dict.fromkeys(args.controllers)]
         runs = run_all(configs, args.workers, lambda run: print(
             f"{run['seed']} ({split_of(run['seed'])}) {run['controller']}: {run['mean_delay_s']:.1f} s", file=sys.stderr, flush=True))
-        result = document(args.scenario, configs[0].duration, runs)
+        result = document(args.scenario, configs[0].duration, runs, args.car_following)
         write_json_atomic(args.output / "comparison.json", result)
     except Exception as exc:
         print(f"Comparison failed: {exc}", file=sys.stderr)
